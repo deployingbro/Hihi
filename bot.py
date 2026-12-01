@@ -15,7 +15,7 @@ from telegram.constants import ParseMode, ChatMemberStatus
 import aiohttp
 
 # ============ AYARLAR ============
-BOT_TOKEN = "9059686052:AAEJm3tEN1LMp-9yBPDu2gjqgJIBjUijIc"
+BOT_TOKEN = "8805611364:AAGrJX1rPCt6m2GpF8VXuMNLZG9ADsi42KA"
 ADMIN_ID = 8913966694
 
 CHANNEL_ID = -1003947388912
