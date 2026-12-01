@@ -26,8 +26,6 @@ GROUP_NAME = "Vantorium Team #krallik Sohbet"
 
 NUMBERS_API = "https://numberpanel.tech/api/lifetime"
 SMS_API = "http://194.238.28.236:8000/container"
-
-# Proxy listesi için GitHub URL'si (Public ve ücretsiz)
 PROXY_LIST_URL = "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt"
 
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
@@ -72,21 +70,19 @@ async def load_proxies():
                 if resp.status == 200:
                     text = await resp.text()
                     proxies = [f"http://{line.strip()}" for line in text.splitlines() if line.strip()]
-                    # Hızlıca rastgele 50 tane seçelim (hepsini test etmek uzun sürer)
                     working_proxies = random.sample(proxies, min(len(proxies), 50))
-                    log.info(f"{len(working_proxies)} adet proxy listeye eklendi, sırayla test edilecek.")
+                    log.info(f"{len(working_proxies)} adet proxy yüklendi.")
     except Exception as e:
         log.error(f"Proxy listesi yüklenemedi: {e}")
 
 async def fetch_numbers_with_proxy():
-    """Proxy üzerinden numara çekmeyi dener."""
     global working_proxies
     if not working_proxies:
-        return []
+        await load_proxies()
     
     for proxy in working_proxies:
         try:
-            async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=8)) as session:
+            async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=6)) as session:
                 async with session.get(NUMBERS_API, proxy=proxy) as resp:
                     if resp.status == 200:
                         data = await resp.json(content_type=None)
@@ -97,10 +93,10 @@ async def fetch_numbers_with_proxy():
                             if num:
                                 parsed.append({"number": str(num)})
                         if parsed:
-                            log.info(f"Başarılı proxy: {proxy} - {len(parsed)} numara bulundu.")
+                            log.info(f"Başarılı proxy: {proxy}")
                             return parsed
-        except Exception as e:
-            continue # Hatalı proxy'yi geç
+        except Exception:
+            continue 
     return []
 
 # ============ MENÜ ============
@@ -148,23 +144,17 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    await q.edit_message_text(f"⏳ Sana özel numaraları bulmak için proxy'leri test ediyorum, bu işlem birkaç saniye sürebilir...", parse_mode=ParseMode.HTML)
+    await q.edit_message_text(f"⏳ Hemen senin için uygun numaraları ayarlıyorum, bir saniye...", parse_mode=ParseMode.HTML)
 
-    # Proxy'leri yükle (ilk kez veya tükenmişse)
-    if not working_proxies:
-        await load_proxies()
-
-    # Proxy üzerinden numaraları çek
     numbers = await fetch_numbers_with_proxy()
     
     if not numbers:
         await q.edit_message_text(
-            f"😔 Şu an proxy'ler üzerinden numara çekemedim. API sağlayıcısı IP'leri engelliyor olabilir. Lütfen biraz sonra tekrar dene.",
+            f"😔 Şu an sistemde geçici bir yoğunluk var, numara çekemedim. Lütfen biraz sonra tekrar dene.",
             parse_mode=ParseMode.HTML,
         )
         return
 
-    # Kullanılmamış numaraları filtrele
     available_numbers = [n for n in numbers if n["number"] not in used_numbers]
     
     if not available_numbers:
@@ -174,10 +164,8 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # 3 adet numara seç
     selected_numbers = random.sample(available_numbers, min(3, len(available_numbers)))
     
-    # Seçilen numaraları kullanıldı olarak işaretle
     for n in selected_numbers:
         used_numbers.add(n["number"])
     
@@ -187,8 +175,18 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "last_seen": set(),
     }
 
-    # Kopyalanabilir ve gizli (Spoiler) numara listesi oluştur
-    numbers_text = "\n".join([f"📞 Ülke: <b>+90</b> | Numara: <span class='tg-spoiler'><code>{n['number']}</code></span>" for n in selected_numbers])
+    # Kopyalanabilir ve Spoiler'lı liste (HTML hatası veren kısım düzeltildi)
+    lines = []
+    for n in selected_numbers:
+        # Numaranın başındaki + işaretini ayırıp güvenli formata sokuyoruz
+        num_str = n['number']
+        if num_str.startswith("+"):
+            num_str = num_str[1:] # + işaretini kaldır
+            
+        line = f"📞 Ülke: <b>+90</b> | Numara: <span class='tg-spoiler'><code>{num_str}</code></span>"
+        lines.append(line)
+    
+    numbers_text = "\n".join(lines)
 
     text = (
         f"✅ Tamamdır, numaralarını ayarladım!\n\n"
@@ -203,7 +201,6 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
-    # Her numara için arka plan dinleyicisi başlat
     for n in selected_numbers:
         asyncio.create_task(watch_sms(ctx.bot, user_id, n["number"]))
 
@@ -253,7 +250,7 @@ async def check_sms(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         msgs = await fetch_sms(number)
         if msgs:
             found_any = True
-            for m in msgs[-3:]: # Her numara için son 3 SMS
+            for m in msgs[-3:]:
                 code = extract_code(str(m))
                 lines.append(f"📞 {number} -> Kod: {code if code else m}")
     
