@@ -5,17 +5,16 @@ import time
 import re
 from datetime import datetime
 from telegram import (
-    Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
+    Update, InlineKeyboardButton, InlineKeyboardMarkup
 )
 from telegram.ext import (
-    Application, CommandHandler, CallbackQueryHandler,
-    MessageHandler, filters, ContextTypes
+    Application, CommandHandler, CallbackQueryHandler
 )
 from telegram.constants import ParseMode, ChatMemberStatus
 import aiohttp
 
 # ============ AYARLAR ============
-BOT_TOKEN = "8805611364:AAGrJX1rPCt6m2GpF8VXuMNLZG9ADsi42KA"
+BOT_TOKEN = "8805611364:AAGrJX1rPCt6m2GpF8VXuMNLZG9ADsi42KA" # Görseldeki yeni token
 ADMIN_ID = 8913966694
 
 CHANNEL_ID = -1003947388912
@@ -159,19 +158,26 @@ PREMIUM = {
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 log = logging.getLogger("otpbot")
 
+# ============ HEADERS (API Korumasını Aşmak İçin) ============
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Referer": "https://numberpanel.tech/",
+    "Origin": "https://numberpanel.tech"
+}
+
 # ============ PREMIUM EMOJI HELPER ============
 def pe(emoji: str) -> str:
-    """Premium emoji HTML etiketi döner"""
     eid = PREMIUM.get(emoji)
     if eid:
         return f'<tg-emoji emoji-id="{eid}">{emoji}</tg-emoji>'
     return emoji
 
 # ============ STATE ============
-used_numbers = set()      # zaten verilmiş numaralar
-numbers_pool = []         # API'den çekilen numaralar
-user_sessions = {}        # user_id -> {number, ...}
-sms_watch = {}            # number -> {"chat_id":.., "msg_id":.., "seen": set()}
+used_numbers = set()      
+numbers_pool = []         
+user_sessions = {}        
 
 # ============ ZORUNLULUK ============
 async def check_membership(bot, user_id: int) -> bool:
@@ -194,7 +200,7 @@ def join_keyboard():
 async def fetch_numbers():
     global numbers_pool
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as s:
+        async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=20)) as s:
             async with s.get(NUMBERS_API) as r:
                 data = await r.json(content_type=None)
             items = []
@@ -226,9 +232,8 @@ def pick_number():
     return n
 
 async def fetch_sms(number: str):
-    """Belirli numaraya gelen SMS'leri çeker"""
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as s:
+        async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=15)) as s:
             async with s.get(SMS_API, params={"number": number}) as r:
                 data = await r.json(content_type=None)
             if isinstance(data, list):
@@ -324,13 +329,11 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
-    # arka plan izleme
     asyncio.create_task(watch_sms(ctx.bot, user_id, n["number"]))
 
 async def watch_sms(bot, user_id: int, number: str):
-    """Numaraya gelen yeni SMS'leri izler ve kullanıcıya push eder"""
     seen = user_sessions.get(user_id, {}).get("last_seen", set())
-    deadline = time.time() + 600  # 10 dk
+    deadline = time.time() + 600
     while time.time() < deadline:
         await asyncio.sleep(4)
         msgs = await fetch_sms(number)
