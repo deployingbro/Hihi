@@ -66,11 +66,11 @@ async def load_proxies():
     global working_proxies
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.get(PROXY_LIST_URL, timeout=10) as resp:
+            async with session.get(PROXY_LIST_URL, timeout=5) as resp:
                 if resp.status == 200:
                     text = await resp.text()
                     proxies = [f"http://{line.strip()}" for line in text.splitlines() if line.strip()]
-                    working_proxies = random.sample(proxies, min(len(proxies), 50))
+                    working_proxies = random.sample(proxies, min(len(proxies), 200))
                     log.info(f"{len(working_proxies)} adet proxy yüklendi.")
     except Exception as e:
         log.error(f"Proxy listesi yüklenemedi: {e}")
@@ -82,16 +82,25 @@ async def fetch_numbers_with_proxy():
     
     for proxy in working_proxies:
         try:
-            async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=6)) as session:
+            # Timeout süresini 3 saniyeye düşürdük, hızlıca geçsin
+            async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=3)) as session:
                 async with session.get(NUMBERS_API, proxy=proxy) as resp:
                     if resp.status == 200:
                         data = await resp.json(content_type=None)
                         items = data if isinstance(data, list) else data.get("data", []) or data.get("numbers", [])
+                        
                         parsed = []
                         for it in items:
-                            num = it.get("number") if isinstance(it, dict) else it
-                            if num:
-                                parsed.append({"number": str(num)})
+                            # JSON Yapısını tamamen çözdük, sadece numarayı ve ülkeyi alıyoruz
+                            if isinstance(it, dict):
+                                num = it.get("number") or it.get("phone") or it.get("msisdn")
+                                country = it.get("country") or "Bilinmiyor"
+                                if num:
+                                    parsed.append({"number": str(num), "country": str(country)})
+                            elif isinstance(it, str):
+                                # Eğer direkt string listesi gelirse
+                                parsed.append({"number": str(it), "country": "Bilinmiyor"})
+                                
                         if parsed:
                             log.info(f"Başarılı proxy: {proxy}")
                             return parsed
@@ -123,8 +132,7 @@ async def main_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     )
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(f"📞 Numara Al", callback_data="get_number")],
-        [InlineKeyboardButton(f"👤 Hesabım", callback_data="my_account")],
-        [InlineKeyboardButton(f"❓ Yardım", callback_data="help")],
+        [InlineKeyboardButton(f"👤 Hesabım", callback_data="my_account"), InlineKeyboardButton(f"❓ Yardım", callback_data="help")],
     ])
     if update.callback_query:
         await update.callback_query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
@@ -169,21 +177,26 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for n in selected_numbers:
         used_numbers.add(n["number"])
     
+    # ESKİ SMS'LERİ TEMİZLEME KISMI: Numara atandığı an o numaradaki eski mesajları çekip "görüldü" olarak işaretliyoruz.
+    # Böylece eski kodları göndermeyecek.
+    for n in selected_numbers:
+        old_msgs = await fetch_sms(n["number"])
+        seen_set = set(str(m) for m in old_msgs)
+        n["last_seen"] = seen_set # Her numaranın kendi geçmişini session'a kaydediyoruz
+
     user_sessions[user_id] = {
-        "numbers": [n["number"] for n in selected_numbers],
+        "numbers": selected_numbers,
         "started": time.time(),
-        "last_seen": set(),
     }
 
-    # Kopyalanabilir ve Spoiler'lı liste (HTML hatası veren kısım düzeltildi)
     lines = []
     for n in selected_numbers:
-        # Numaranın başındaki + işaretini ayırıp güvenli formata sokuyoruz
         num_str = n['number']
         if num_str.startswith("+"):
             num_str = num_str[1:] # + işaretini kaldır
             
-        line = f"📞 Ülke: <b>+90</b> | Numara: <span class='tg-spoiler'><code>{num_str}</code></span>"
+        country = n.get("country", "Bilinmiyor").capitalize()
+        line = f"📞 Ülke: <b>{country}</b> | Numara: <span class='tg-spoiler'><code>{num_str}</code></span>"
         lines.append(line)
     
     numbers_text = "\n".join(lines)
@@ -191,7 +204,7 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     text = (
         f"✅ Tamamdır, numaralarını ayarladım!\n\n"
         f"{numbers_text}\n\n"
-        f"⏱ Bu numaralar 10 dakika boyunca senin. SMS geldiği anda anında haber vereceğim.\n"
+        f"⏱ Bu numaralar 10 dakika boyunca senin. Sadece <b>yeni gelen</b> SMS'ler anında buraya düşecek.\n"
         f"💬 Şimdi git bu numaralara SMS at, ben burada bekliyorum."
     )
     
@@ -201,14 +214,15 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
+    # Her numara için arka plan dinleyicisi başlat
     for n in selected_numbers:
-        asyncio.create_task(watch_sms(ctx.bot, user_id, n["number"]))
+        asyncio.create_task(watch_sms(ctx.bot, user_id, n["number"], n["last_seen"]))
 
-async def watch_sms(bot, user_id: int, number: str):
-    seen = user_sessions.get(user_id, {}).get("last_seen", set())
+async def watch_sms(bot, user_id: int, number: str, initial_seen: set):
+    seen = initial_seen.copy()
     deadline = time.time() + 600
     while time.time() < deadline:
-        await asyncio.sleep(4)
+        await asyncio.sleep(3) # 3 saniyede bir kontrol et (daha hızlı)
         msgs = await fetch_sms(number)
         for m in msgs:
             key = str(m)
@@ -246,16 +260,27 @@ async def check_sms(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     
     lines = [f"📩 <b>Gelen mesajlar:</b>\n"]
     found_any = False
-    for number in sess["numbers"]:
+    
+    for n in sess["numbers"]:
+        number = n["number"]
+        initial_seen = n["last_seen"]
         msgs = await fetch_sms(number)
-        if msgs:
+        
+        for m in msgs:
+            key = str(m)
+            if key in initial_seen:
+                continue # Eski mesajları atla
+            
             found_any = True
-            for m in msgs[-3:]:
-                code = extract_code(str(m))
-                lines.append(f"📞 {number} -> Kod: {code if code else m}")
+            code = extract_code(m.get("text") if isinstance(m, dict) else m) or \
+                   extract_code(m.get("message") if isinstance(m, dict) else "") or \
+                   extract_code(str(m))
+            
+            lines.append(f"📞 {number} -> Kod: <code>{code if code else m}</code>")
+            initial_seen.add(key) # Aynı mesajı tekrar gösterme
     
     if not found_any:
-        await q.answer(f"😔 Henüz bir SMS gelmemiş. Biraz bekle, gelince hemen haber vereceğim.", show_alert=True)
+        await q.answer(f"😔 Henüz yeni bir SMS gelmemiş. Biraz bekle, gelince hemen haber vereceğim.", show_alert=True)
         return
         
     await q.edit_message_text(
@@ -272,7 +297,7 @@ async def my_account(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if sess:
         kalan = int(600 - (time.time() - sess["started"]))
         kalan = max(0, kalan)
-        nums = "\n".join([f"<code>{n}</code>" for n in sess["numbers"]])
+        nums = "\n".join([f"<code>{n['number']}</code> ({n.get('country', 'Bilinmiyor')})" for n in sess["numbers"]])
         body = (
             f"👤 <b>Hesap Durumun</b>\n\n"
             f"📞 Aktif Numaraların:\n{nums}\n\n"
