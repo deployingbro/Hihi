@@ -13,7 +13,7 @@ from telegram.constants import ParseMode, ChatMemberStatus
 import aiohttp
 
 # ============ AYARLAR ============
-BOT_TOKEN = "8805611364:AAGrJX1rPCt6m2GpF8VXuMNLZG9ADsi42KA" # Görseldeki yeni token
+BOT_TOKEN = "8805611364:AAGrJX1rPCt6m2GpF8VXuMNLZG9ADsi42KA" 
 ADMIN_ID = 8913966694
 
 CHANNEL_ID = -1003947388912
@@ -27,10 +27,12 @@ GROUP_NAME = "Vantorium Team #krallik Sohbet"
 NUMBERS_API = "https://numberpanel.tech/api/lifetime"
 SMS_API = "http://194.238.28.236:8000/container"
 
+# Proxy listesi için GitHub URL'si (Public ve ücretsiz)
+PROXY_LIST_URL = "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt"
+
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 log = logging.getLogger("otpbot")
 
-# ============ HEADERS (API Korumasını Aşmak İçin) ============
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept": "application/json, text/plain, */*",
@@ -41,8 +43,8 @@ HEADERS = {
 
 # ============ STATE ============
 used_numbers = set()      
-numbers_pool = []         
 user_sessions = {}        
+working_proxies = []
 
 # ============ ZORUNLULUK ============
 async def check_membership(bot, user_id: int) -> bool:
@@ -61,62 +63,45 @@ def join_keyboard():
         [InlineKeyboardButton(f"🔄 Kontrol Et", callback_data="check_join")],
     ])
 
-# ============ API ============
-async def fetch_numbers():
-    global numbers_pool
+# ============ PROXY YÖNETİMİ ============
+async def load_proxies():
+    global working_proxies
     try:
-        async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=20)) as s:
-            async with s.get(NUMBERS_API) as r:
-                data = await r.json(content_type=None)
-            items = []
-            if isinstance(data, list):
-                items = data
-            elif isinstance(data, dict):
-                for k in ("numbers", "data", "result", "items"):
-                    if k in data and isinstance(data[k], list):
-                        items = data[k]
-                        break
-            parsed = []
-            for it in items:
-                if isinstance(it, str):
-                    parsed.append({"number": it})
-                elif isinstance(it, dict):
-                    num = it.get("number") or it.get("phone") or it.get("msisdn")
-                    if num:
-                        parsed.append({"number": str(num), "raw": it})
-            numbers_pool = [p for p in parsed if p["number"] not in used_numbers]
-            log.info(f"API'den {len(numbers_pool)} numara çekildi")
+        async with aiohttp.ClientSession() as session:
+            async with session.get(PROXY_LIST_URL, timeout=10) as resp:
+                if resp.status == 200:
+                    text = await resp.text()
+                    proxies = [f"http://{line.strip()}" for line in text.splitlines() if line.strip()]
+                    # Hızlıca rastgele 50 tane seçelim (hepsini test etmek uzun sürer)
+                    working_proxies = random.sample(proxies, min(len(proxies), 50))
+                    log.info(f"{len(working_proxies)} adet proxy listeye eklendi, sırayla test edilecek.")
     except Exception as e:
-        log.error(f"Numara API hatası: {e}")
+        log.error(f"Proxy listesi yüklenemedi: {e}")
 
-def pick_number():
-    if not numbers_pool:
-        return None
-    n = random.choice(numbers_pool)
-    numbers_pool.remove(n)
-    return n
-
-async def fetch_sms(number: str):
-    try:
-        async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=15)) as s:
-            async with s.get(SMS_API, params={"number": number}) as r:
-                data = await r.json(content_type=None)
-            if isinstance(data, list):
-                return data
-            if isinstance(data, dict):
-                for k in ("messages", "sms", "data", "result"):
-                    if k in data and isinstance(data[k], list):
-                        return data[k]
-            return []
-    except Exception as e:
-        log.debug(f"SMS fetch: {e}")
+async def fetch_numbers_with_proxy():
+    """Proxy üzerinden numara çekmeyi dener."""
+    global working_proxies
+    if not working_proxies:
         return []
-
-def extract_code(text: str):
-    if not text:
-        return None
-    m = re.search(r"\b(\d{4,8})\b", str(text))
-    return m.group(1) if m else None
+    
+    for proxy in working_proxies:
+        try:
+            async with aiohttp.ClientSession(headers=HEADERS, timeout=aiohttp.ClientTimeout(total=8)) as session:
+                async with session.get(NUMBERS_API, proxy=proxy) as resp:
+                    if resp.status == 200:
+                        data = await resp.json(content_type=None)
+                        items = data if isinstance(data, list) else data.get("data", []) or data.get("numbers", [])
+                        parsed = []
+                        for it in items:
+                            num = it.get("number") if isinstance(it, dict) else it
+                            if num:
+                                parsed.append({"number": str(num)})
+                        if parsed:
+                            log.info(f"Başarılı proxy: {proxy} - {len(parsed)} numara bulundu.")
+                            return parsed
+        except Exception as e:
+            continue # Hatalı proxy'yi geç
+    return []
 
 # ============ MENÜ ============
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -163,38 +148,64 @@ async def give_number(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    await q.edit_message_text(f"⏳ Hemen senin için uygun bir numara bakıyorum...", parse_mode=ParseMode.HTML)
+    await q.edit_message_text(f"⏳ Sana özel numaraları bulmak için proxy'leri test ediyorum, bu işlem birkaç saniye sürebilir...", parse_mode=ParseMode.HTML)
 
-    if not numbers_pool:
-        await fetch_numbers()
-    n = pick_number()
-    if not n:
+    # Proxy'leri yükle (ilk kez veya tükenmişse)
+    if not working_proxies:
+        await load_proxies()
+
+    # Proxy üzerinden numaraları çek
+    numbers = await fetch_numbers_with_proxy()
+    
+    if not numbers:
         await q.edit_message_text(
-            f"😔 Şu an havuzda uygun numara kalmamış. Biraz sonra tekrar dener misin?",
+            f"😔 Şu an proxy'ler üzerinden numara çekemedim. API sağlayıcısı IP'leri engelliyor olabilir. Lütfen biraz sonra tekrar dene.",
             parse_mode=ParseMode.HTML,
         )
         return
 
-    used_numbers.add(n["number"])
+    # Kullanılmamış numaraları filtrele
+    available_numbers = [n for n in numbers if n["number"] not in used_numbers]
+    
+    if not available_numbers:
+        await q.edit_message_text(
+            f"😔 Havuzda tüm numaralar tükenmiş. Biraz sonra tekrar dener misin?",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    # 3 adet numara seç
+    selected_numbers = random.sample(available_numbers, min(3, len(available_numbers)))
+    
+    # Seçilen numaraları kullanıldı olarak işaretle
+    for n in selected_numbers:
+        used_numbers.add(n["number"])
+    
     user_sessions[user_id] = {
-        "number": n["number"],
+        "numbers": [n["number"] for n in selected_numbers],
         "started": time.time(),
         "last_seen": set(),
     }
 
+    # Kopyalanabilir ve gizli (Spoiler) numara listesi oluştur
+    numbers_text = "\n".join([f"📞 Ülke: <b>+90</b> | Numara: <span class='tg-spoiler'><code>{n['number']}</code></span>" for n in selected_numbers])
+
     text = (
-        f"✅ Tamamdır, numaranı ayarladım!\n\n"
-        f"📞 Numaramız: <code>{n['number']}</code>\n"
-        f"⏱ Bu numara 10 dakika boyunca senin. SMS geldiği anda anında haber vereceğim.\n\n"
-        f"💬 Şimdi git o numaraya SMS at, ben burada bekliyorum."
+        f"✅ Tamamdır, numaralarını ayarladım!\n\n"
+        f"{numbers_text}\n\n"
+        f"⏱ Bu numaralar 10 dakika boyunca senin. SMS geldiği anda anında haber vereceğim.\n"
+        f"💬 Şimdi git bu numaralara SMS at, ben burada bekliyorum."
     )
+    
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(f"🔄 SMS Kontrol", callback_data="check_sms")],
         [InlineKeyboardButton(f"⬅ Menü", callback_data="back_menu")],
     ])
     await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
-    asyncio.create_task(watch_sms(ctx.bot, user_id, n["number"]))
+    # Her numara için arka plan dinleyicisi başlat
+    for n in selected_numbers:
+        asyncio.create_task(watch_sms(ctx.bot, user_id, n["number"]))
 
 async def watch_sms(bot, user_id: int, number: str):
     seen = user_sessions.get(user_id, {}).get("last_seen", set())
@@ -235,15 +246,21 @@ async def check_sms(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             parse_mode=ParseMode.HTML,
         )
         return
-    number = sess["number"]
-    msgs = await fetch_sms(number)
-    if not msgs:
+    
+    lines = [f"📩 <b>Gelen mesajlar:</b>\n"]
+    found_any = False
+    for number in sess["numbers"]:
+        msgs = await fetch_sms(number)
+        if msgs:
+            found_any = True
+            for m in msgs[-3:]: # Her numara için son 3 SMS
+                code = extract_code(str(m))
+                lines.append(f"📞 {number} -> Kod: {code if code else m}")
+    
+    if not found_any:
         await q.answer(f"😔 Henüz bir SMS gelmemiş. Biraz bekle, gelince hemen haber vereceğim.", show_alert=True)
         return
-    lines = [f"📩 <b>Gelen mesajlar:</b>\n"]
-    for m in msgs[-5:]:
-        code = extract_code(str(m))
-        lines.append(f"• {code if code else m}")
+        
     await q.edit_message_text(
         "\n".join(lines),
         parse_mode=ParseMode.HTML,
@@ -258,9 +275,10 @@ async def my_account(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if sess:
         kalan = int(600 - (time.time() - sess["started"]))
         kalan = max(0, kalan)
+        nums = "\n".join([f"<code>{n}</code>" for n in sess["numbers"]])
         body = (
             f"👤 <b>Hesap Durumun</b>\n\n"
-            f"📞 Aktif Numaran: <code>{sess['number']}</code>\n"
+            f"📞 Aktif Numaraların:\n{nums}\n\n"
             f"⏳ Kalan Süre: <b>{kalan} saniye</b>"
         )
     else:
@@ -280,8 +298,8 @@ async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     text = (
         f"❓ <b>Nasıl Kullanılır?</b>\n\n"
         f"1️⃣ <b>Numara Al</b> butonuna tıkla.\n"
-        f"2️⃣ Sana özel bir numara vereceğim.\n"
-        f"3️⃣ O numaraya bir SMS atıldığında, gelen kod otomatik olarak buraya düşecek.\n"
+        f"2️⃣ Sana özel 3 adet numara vereceğim.\n"
+        f"3️⃣ O numaralara SMS atıldığında, gelen kod otomatik olarak buraya düşecek.\n"
         f"4️⃣ Kodu kullan ve işini hallet.\n\n"
         f"⚠️ Unutma, her numara sadece 1 kişiye verilir. Aynı numara tekrar kullanılmaz.\n"
         f"💬 Bir sorun olursa buradan destek alabilirsin: {GROUP_LINK}"
@@ -311,24 +329,10 @@ async def admin_stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     await update.message.reply_text(
         f"📊 <b>İstatistikler</b>\n\n"
-        f"📦 Havuzdaki Numara: <b>{len(numbers_pool)}</b>\n"
         f"✅ Verilen Numara: <b>{len(used_numbers)}</b>\n"
         f"👥 Aktif Oturum: <b>{len(user_sessions)}</b>",
         parse_mode=ParseMode.HTML,
     )
-
-async def refresh_pool(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id != ADMIN_ID:
-        return
-    await fetch_numbers()
-    await update.message.reply_text(
-        f"🔄 Havuz başarıyla yenilendi. Yeni numara sayısı: <b>{len(numbers_pool)}</b>",
-        parse_mode=ParseMode.HTML,
-    )
-
-# ============ PERİYODİK ============
-async def refresh_job(ctx: ContextTypes.DEFAULT_TYPE):
-    await fetch_numbers()
 
 # ============ MAIN ============
 def main():
@@ -336,7 +340,6 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("stats", admin_stats))
-    app.add_handler(CommandHandler("refresh", refresh_pool))
     app.add_handler(CallbackQueryHandler(give_number, pattern="^get_number$"))
     app.add_handler(CallbackQueryHandler(check_sms, pattern="^check_sms$"))
     app.add_handler(CallbackQueryHandler(my_account, pattern="^my_account$"))
@@ -344,7 +347,6 @@ def main():
     app.add_handler(CallbackQueryHandler(back_menu, pattern="^back_menu$"))
     app.add_handler(CallbackQueryHandler(check_join, pattern="^check_join$"))
 
-    app.job_queue.run_repeating(refresh_job, interval=180, first=5)
     log.info("Bot başlıyor...")
     app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
 
