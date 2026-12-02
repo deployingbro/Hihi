@@ -46,14 +46,14 @@ except ImportError:
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9015008628:AAH3P-BFD_gxDDc4z7Qp8p_v0N3SAxWBzj0")
 OWNER_ID = int(os.getenv("OWNER_ID", "8913966694"))
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "AQ.Ab8RN6LzeAKcKIskfXR1wsbAWNFeyZlHXnVUH2lY7tD6dlYD6A")
-GEMINI_MODELS = [
-    "gemini-2.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
+# Grok API (xAI) Ayarları
+GROK_API_KEY = os.getenv("GROK_API_KEY", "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")
+GROK_API_BASE = "https://api.x.ai/v1"
+GROK_MODELS = [
+    "grok-4.3",          # En güçlü model
+    "grok-2-vision-latest" # Yedek model
 ]
-USE_GEMINI_TEXT = False
+USE_GROK_TEXT = True
 
 API_ID = int(os.getenv("API_ID", "36061652"))
 API_HASH = os.getenv("API_HASH", "e4b5d77ebea67ee833e76388b271157e")
@@ -274,8 +274,8 @@ TATLIM_DENIED = [
 def denied_reply() -> str:
     return style_text(random.choice(TATLIM_DENIED))
 
-# ==================== GEMINI ====================
-_GEM_BLOCKED = "__BLOCKED__"
+# ==================== GROK (xAI) ====================
+_GROK_BLOCKED = "__BLOCKED__"
 _BLOCK_FINISH = {"SAFETY", "PROHIBITED_CONTENT", "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "BLOCKLIST"}
 _SAFETY_OFF = [
     {"category": c, "threshold": "BLOCK_NONE"}
@@ -286,102 +286,83 @@ _SAFETY_OFF = [
         "HARM_CATEGORY_DANGEROUS_CONTENT",
     )
 ]
-_GEM_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
-_gem_state: Dict[str, Any] = {
-    "model": None, "auth": None, "down_until": 0.0,
+_GROK_URL = f"{GROK_API_BASE}/chat/completions"
+_grok_state: Dict[str, Any] = {
+    "model": None, "auth": "bearer", "down_until": 0.0,
     "last_error": None, "notified_at": 0.0
 }
 
-def _gem_parse(data: dict) -> Optional[str]:
-    if (data.get("promptFeedback") or {}).get("blockReason"):
-        return _GEM_BLOCKED
-    cands = data.get("candidates") or []
-    if not cands:
+def _grok_parse(data: dict) -> Optional[str]:
+    # OpenAI uyumlu format
+    try:
+        choices = data.get("choices", [])
+        if not choices:
+            return None
+        message = choices[0].get("message", {})
+        content = message.get("content", "")
+        if isinstance(content, list):
+            text = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+        else:
+            text = str(content)
+        if text.strip():
+            return text
         return None
-    c = cands[0]
-    parts = (c.get("content") or {}).get("parts") or []
-    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
-    if text.strip():
-        return text
-    if c.get("finishReason") in _BLOCK_FINISH:
-        return _GEM_BLOCKED
-    return None
-
-def _post_once(url: str, payload: dict, auth: str, timeout: int):
-    headers = {"Content-Type": "application/json"}
-    params = None
-    if auth == "header":
-        headers["x-goog-api-key"] = GEMINI_API_KEY
-    elif auth == "query":
-        params = {"key": GEMINI_API_KEY}
-    else:
-        headers["Authorization"] = f"Bearer {GEMINI_API_KEY}"
-    return requests.post(url, json=payload, headers=headers, params=params, timeout=timeout)
-
-def _gemini_request(payload: dict, timeout: int = 5) -> Optional[str]:
-    if not GEMINI_API_KEY:
-        return None
-    if time.time() < _gem_state["down_until"]:
+    except Exception as e:
+        logger.warning(f"Grok parse error: {e}")
         return None
 
-    payload = dict(payload)
-    payload["safetySettings"] = _SAFETY_OFF
+def _grok_request(payload: dict, timeout: int = 15) -> Optional[str]:
+    if not GROK_API_KEY:
+        return None
+    if time.time() < _grok_state["down_until"]:
+        return None
 
-    models = list(GEMINI_MODELS)
-    if _gem_state["model"] in models:
-        models.remove(_gem_state["model"])
-        models.insert(0, _gem_state["model"])
-    auths = ["header", "query", "bearer"]
-    if _gem_state["auth"] in auths:
-        auths.remove(_gem_state["auth"])
-        auths.insert(0, _gem_state["auth"])
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {GROK_API_KEY}"
+    }
+
+    models = list(GROK_MODELS)
+    if _grok_state["model"] in models:
+        models.remove(_grok_state["model"])
+        models.insert(0, _grok_state["model"])
 
     last_err = None
-    only_quota = True
     for model in models:
-        url = _GEM_URL.format(model)
-        for auth in auths:
-            try:
-                res = _post_once(url, payload, auth, timeout)
-                if res.status_code == 429:
-                    time.sleep(1)
-                    res = _post_once(url, payload, auth, timeout)
-            except Exception as e:
-                err = f"[{model}/{auth}] bağlantı hatası: {e}"
-                logger.warning("Gemini " + err)
-                _gem_state["last_error"] = err
-                continue
+        payload["model"] = model
+        try:
+            res = requests.post(_GROK_URL, json=payload, headers=headers, timeout=timeout)
             if res.status_code == 200:
-                _gem_state["model"] = model
-                _gem_state["auth"] = auth
-                try:
-                    out = _gem_parse(res.json())
-                except Exception as e:
-                    logger.warning(f"Gemini [{model}] cevap okunamadı: {e}")
-                    out = None
-                _gem_state["last_error"] = None if out is not None else f"[{model}] boş cevap döndü"
+                _grok_state["model"] = model
+                out = _grok_parse(res.json())
+                _grok_state["last_error"] = None if out is not None else f"[{model}] boş cevap"
                 return out
-            last_err = f"[{model}/{auth}] HTTP {res.status_code}: {res.text[:200]}"
-            logger.warning("Gemini " + last_err)
-            if res.status_code != 429:
-                only_quota = False
-            if res.status_code in (404, 429) or res.status_code >= 500:
-                break
+            else:
+                last_err = f"[{model}] HTTP {res.status_code}: {res.text[:300]}"
+                logger.warning("Grok " + last_err)
+                if res.status_code in (401, 403):
+                    # API anahtarı hatası, diğer modelleri denemeye gerek yok
+                    break
+        except Exception as e:
+            last_err = f"[{model}] bağlantı hatası: {e}"
+            logger.warning("Grok " + last_err)
 
-    _gem_state["last_error"] = last_err
-    _gem_state["down_until"] = time.time() + (5 if only_quota else 20)
+    _grok_state["last_error"] = last_err
+    _grok_state["down_until"] = time.time() + 30  # 30 saniye bekle
     return None
 
-def gemini_selftest() -> str:
+def grok_selftest() -> str:
     payload = {
-        "contents": [{"parts": [{"text": "Reply with exactly one word: OK"}]}],
-        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 256}
+        "model": GROK_MODELS[0],
+        "messages": [{"role": "user", "content": "Reply with exactly one word: OK"}],
+        "max_tokens": 10,
+        "temperature": 0.0
     }
-    _gem_state["down_until"] = 0.0
-    r = _gemini_request(payload, timeout=10)
-    if r and r != _GEM_BLOCKED:
-        return f"ÇALIŞIYOR (model={_gem_state['model']}, auth={_gem_state['auth']})"
-    return f"ÇALIŞMIYOR -> {_gem_state['last_error']}"
+    _grok_state["down_until"] = 0.0
+    r = _grok_request(payload, timeout=15)
+    if r:
+        return f"ÇALIŞIYOR (model={_grok_state['model']})"
+    return f"ÇALIŞMIYOR -> {_grok_state['last_error']}"
 
 VISION_PROMPT = (
     "You are a strict NSFW moderation classifier for a Telegram group. You will receive one or more images "
@@ -419,33 +400,38 @@ def _vision_flagged(result: str) -> bool:
 def core_vision_check(b64s) -> bool:
     if isinstance(b64s, str):
         b64s = [b64s]
-    parts: List[Dict[str, Any]] = [{"text": VISION_PROMPT}]
+    content = [{"type": "text", "text": VISION_PROMPT}]
     for b in b64s:
-        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b}})
+        content.append({
+            "type": "image_url",
+            "image_url": {"url": f"data:image/jpeg;base64,{b}"}
+        })
     payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 2048}
+        "messages": [{"role": "user", "content": content}],
+        "max_tokens": 2048,
+        "temperature": 0.0
     }
-    result = _gemini_request(payload, timeout=4)
+    result = _grok_request(payload, timeout=20)
     if result is None:
         return False
-    if result == _GEM_BLOCKED:
+    if result == _GROK_BLOCKED:
         return True
     return _vision_flagged(result)
 
 def core_text_check(text: str) -> bool:
     if fast_bad_word(text):
         return True
-    if not USE_GEMINI_TEXT or len(text.strip()) < 8:
+    if not USE_GROK_TEXT or len(text.strip()) < 8:
         return False
     payload = {
-        "contents": [{"parts": [{"text": TEXT_PROMPT + text[:1500]}]}],
-        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 512}
+        "messages": [{"role": "user", "content": TEXT_PROMPT + text[:1500]}],
+        "max_tokens": 512,
+        "temperature": 0.0
     }
-    result = _gemini_request(payload, timeout=5)
+    result = _grok_request(payload, timeout=15)
     if result is None:
         return False
-    if result == _GEM_BLOCKED:
+    if result == _GROK_BLOCKED:
         return True
     return _is_yes(result)
 # =========================================================
@@ -518,15 +504,15 @@ async def _clip_images(media, message_id: int, ext: str) -> List[bytes]:
     tb = await _thumb_bytes(media)
     return [tb] if tb else []
 
-async def _notify_owner_gemini(message):
-    if time.time() - _gem_state["notified_at"] < 600:
+async def _notify_owner_grok(message):
+    if time.time() - _grok_state["notified_at"] < 600:
         return
-    _gem_state["notified_at"] = time.time()
+    _grok_state["notified_at"] = time.time()
     try:
         await message.get_bot().send_message(
             OWNER_ID,
-            "⚠️ Gemini çalışmıyor, bu medya +18 için KONTROL EDİLEMEDİ.\n"
-            f"Son hata: {str(_gem_state['last_error'])[:300]}"
+            "⚠️ Grok API çalışmıyor, bu medya +18 için KONTROL EDİLEMEDİ.\n"
+            f"Son hata: {str(_grok_state['last_error'])[:300]}"
         )
     except Exception:
         pass
@@ -541,8 +527,8 @@ async def _analyze(images: List[bytes], message) -> bool:
     if not b64s:
         return False
     flagged = await asyncio.to_thread(core_vision_check, b64s)
-    if not flagged and _gem_state["last_error"]:
-        await _notify_owner_gemini(message)
+    if not flagged and _grok_state["last_error"]:
+        await _notify_owner_grok(message)
     return flagged
 
 async def _media_threat(message) -> bool:
@@ -824,10 +810,10 @@ async def _on_any_chat(bot, chat):
 
 async def post_init_setup(app):
     try:
-        status = await asyncio.to_thread(gemini_selftest)
-        print(f"[Gemini] {status}", flush=True)
+        status = await asyncio.to_thread(grok_selftest)
+        print(f"[Grok] {status}", flush=True)
     except Exception as e:
-        print(f"[Gemini] test hatası: {e}", flush=True)
+        print(f"[Grok] test hatası: {e}", flush=True)
     rights = ChatAdministratorRights(
         is_anonymous=False, can_manage_chat=True, can_delete_messages=True,
         can_manage_video_chats=True, can_restrict_members=True, can_promote_members=True,
