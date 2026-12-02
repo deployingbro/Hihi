@@ -46,11 +46,16 @@ except ImportError:
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9015008628:AAH3P-BFD_gxDDc4z7Qp8p_v0N3SAxWBzj0")
 OWNER_ID = int(os.getenv("OWNER_ID", "8913966694"))
 
-# Groq API (groq.com) Ayarları - Görsel ve Metin için en güçlü modeller
+# Groq API (groq.com) Ayarları - Güncel ve Aktif Modeller
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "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")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_TEXT_MODEL = "llama-3.3-70b-versatile"
-GROQ_VISION_MODEL = "llama-3.2-90b-vision-preview"
+
+# Metin moderasyonu için Groq'un önerdiği yeni model
+GROQ_TEXT_MODEL = "openai/gpt-oss-120b" 
+
+# Görsel/Video moderasyonu için Groq'un desteklediği multimodal model
+GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct" 
+
 USE_GROQ_TEXT = True
 
 API_ID = int(os.getenv("API_ID", "36061652"))
