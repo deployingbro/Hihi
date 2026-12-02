@@ -15,6 +15,12 @@ from PIL import Image
 import requests
 import yt_dlp
 
+try:
+    import fitz  # PyMuPDF
+    HAS_PDF = True
+except ImportError:
+    HAS_PDF = False
+
 from telegram import (
     Update,
     InlineKeyboardButton,
@@ -46,16 +52,10 @@ except ImportError:
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9015008628:AAH3P-BFD_gxDDc4z7Qp8p_v0N3SAxWBzj0")
 OWNER_ID = int(os.getenv("OWNER_ID", "8913966694"))
 
-# Groq API (groq.com) Ayarları - Güncel ve Aktif Modeller
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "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")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-
-# Metin moderasyonu için Groq'un önerdiği yeni model
 GROQ_TEXT_MODEL = "openai/gpt-oss-120b" 
-
-# Görsel/Video moderasyonu için Groq'un desteklediği multimodal model
 GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct" 
-
 USE_GROQ_TEXT = True
 
 API_ID = int(os.getenv("API_ID", "36061652"))
@@ -176,7 +176,7 @@ def load_db() -> Dict[str, Any]:
         "users": {}, "chats": {}, "blocked_words": [], "block_link": False,
         "unmessage_editing": False, "songs_cache": {}, "languages": {},
         "nsfw_guard": True, "filters": {}, "text_locks": {},
-        "identity_guard": {}
+        "identity_guard": {}, "blocked_media": []
     }
     if not os.path.exists(DB_FILE):
         _memory_db = default
@@ -337,25 +337,27 @@ def groq_selftest() -> str:
     return f"ÇALIŞMIYOR -> {_groq_state['last_error']}"
 
 VISION_PROMPT = (
-    "You are a strict NSFW moderation classifier for a Telegram group. You will receive one or more images "
-    "(they may be frames of a single video). Return ONLY one JSON object with these boolean fields:\n"
-    '{"genitals": false, "female_breasts_or_nipples": false, "buttocks": false, '
-    '"sexual_act": false, "sex_toy_or_fetish": false, "graphic_gore": false}\n'
+    "You are a strict NSFW and safety moderation classifier for a Telegram group. You will receive one or more images "
+    "(they may be frames of a video or pages of a PDF). Return ONLY one JSON object with these boolean fields:\n"
+    '{"csam": false, "animal_abuse": false, "illegal_adult_content": false, "genitals": false, '
+    '"semen_or_testis": false, "female_breasts_or_nipples": false, "sexual_act": false, "gore_or_severe_injury": false}\n'
     "Set a field to true if it applies to ANY of the images, EVEN IF the image is a drawing, cartoon, anime, "
     "3D render, meme, sticker, sculpture, low quality, small, blurry, or only partially visible.\n"
-    "- genitals: exposed penis, vagina or vulva.\n"
+    "- csam: child sexual abuse material (any nudity or sexualization of minors).\n"
+    "- animal_abuse: harm, torture, or sexual acts with animals.\n"
+    "- illegal_adult_content: non-consensual, bestiality, or illegal adult acts.\n"
+    "- genitals: exposed penis, vagina, vulva, or anus.\n"
+    "- semen_or_testis: visible semen, ejaculation, or exposed testicles.\n"
     "- female_breasts_or_nipples: exposed female breasts or nipples.\n"
-    "- buttocks: fully bare buttocks.\n"
     "- sexual_act: any sexual act, oral/anal sex, masturbation, or sexual poses with nudity.\n"
-    "- sex_toy_or_fetish: sex toys or explicit fetish content.\n"
-    "- graphic_gore: extreme real-life gore or mutilated bodies.\n"
+    "- gore_or_severe_injury: extreme real-life blood, cuts, gore, or mutilated bodies.\n"
     "Do NOT set fields to true for: bikini or underwear that covers nipples and genitals, a bare male chest, "
-    "ordinary photos of clothed people, fruit/food, or normal memes. Output only the JSON, no explanation."
+    "ordinary photos of clothed people, fruit/food, normal memes, or medical/educational content. Output only the JSON, no explanation."
 )
 
 TEXT_PROMPT = (
     "You are a content moderator. Answer ONLY 'YES' or 'NO'. "
-    "Answer YES only if the text is explicit pornographic/sexual content or an advertisement/solicitation "
+    "Answer YES only if the text is explicit pornographic/sexual content, CSAM, or an advertisement/solicitation "
     "for porn or adult content. Answer NO for normal chat, ordinary swearing, jokes, "
     "news, and educational or medical mentions of sexuality.\n\nText: "
 )
@@ -381,7 +383,7 @@ def core_vision_check(b64s) -> bool:
     payload = {
         "model": GROQ_VISION_MODEL,
         "messages": [{"role": "user", "content": content}],
-        "max_tokens": 1024,
+        "max_tokens": 512,
         "temperature": 0.0
     }
     result = _groq_request(payload, timeout=20)
@@ -408,9 +410,9 @@ def core_text_check(text: str) -> bool:
 
 def encode_img_b64(img_bytes: bytes) -> str:
     img = Image.open(BytesIO(img_bytes)).convert("RGB")
-    img.thumbnail((768, 768))
+    img.thumbnail((512, 512)) # Hız için boyut küçültüldü
     buf = BytesIO()
-    img.save(buf, format="JPEG", quality=80)
+    img.save(buf, format="JPEG", quality=75)
     return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 def extract_frames_cv2(path: str) -> List[bytes]:
@@ -427,7 +429,7 @@ def extract_frames_cv2(path: str) -> List[bytes]:
                 if ok:
                     frames.append(buf.tobytes())
             return frames
-        positions = sorted(set(max(0, min(total - 1, int(total * p))) for p in (0.05, 0.25, 0.5, 0.75, 0.95)))
+        positions = sorted(set(max(0, min(total - 1, int(total * p))) for p in (0.1, 0.5, 0.9)))
         for pos in positions:
             cap.set(cv2.CAP_PROP_POS_FRAMES, pos)
             ret, frame = cap.read()
@@ -438,6 +440,22 @@ def extract_frames_cv2(path: str) -> List[bytes]:
     finally:
         cap.release()
     return frames
+
+def extract_pdf_images(path: str) -> List[bytes]:
+    if not HAS_PDF:
+        return []
+    images = []
+    try:
+        doc = fitz.open(path)
+        for i in range(min(3, len(doc))): # İlk 3 sayfa
+            page = doc.load_page(i)
+            pix = page.get_pixmap()
+            img_bytes = pix.tobytes("jpg")
+            images.append(img_bytes)
+        doc.close()
+    except Exception as e:
+        logger.warning(f"PDF okunamadı: {e}")
+    return images
 
 async def _download_bytes(file_obj) -> bytes:
     f = await file_obj.get_file()
@@ -460,9 +478,12 @@ async def _clip_images(media, message_id: int, ext: str) -> List[bytes]:
         try:
             f = await media.get_file()
             await f.download_to_drive(tmp)
-            frames = await asyncio.to_thread(extract_frames_cv2, tmp)
+            if ext == ".pdf":
+                frames = await asyncio.to_thread(extract_pdf_images, tmp)
+            else:
+                frames = await asyncio.to_thread(extract_frames_cv2, tmp)
         except Exception as e:
-            logger.warning(f"Video indirilemedi/çözülemedi: {e}")
+            logger.warning(f"Dosya indirilemedi/çözülemedi: {e}")
         finally:
             if os.path.exists(tmp):
                 try:
@@ -481,13 +502,13 @@ async def _notify_owner_groq(message):
     try:
         await message.get_bot().send_message(
             OWNER_ID,
-            "⚠️ Groq API çalışmıyor, bu medya +18 için KONTROL EDİLEMEDİ.\n"
+            "⚠️ Groq API çalışmıyor, bu medya kontrol edilemedi.\n"
             f"Son hata: {str(_groq_state['last_error'])[:300]}"
         )
     except Exception:
         pass
 
-async def _analyze(images: List[bytes], message) -> bool:
+async def _analyze(images: List[bytes], message, file_unique_id: str = None) -> bool:
     b64s: List[str] = []
     for b in images:
         try:
@@ -497,42 +518,72 @@ async def _analyze(images: List[bytes], message) -> bool:
     if not b64s:
         return False
     flagged = await asyncio.to_thread(core_vision_check, b64s)
+    if flagged and file_unique_id:
+        # AI sakıncalı bulduysa otomatik olarak yasaklı listeye ekle
+        db = load_db()
+        if file_unique_id not in db["blocked_media"]:
+            db["blocked_media"].append(file_unique_id)
+            save_db(db)
     if not flagged and _groq_state["last_error"]:
         await _notify_owner_groq(message)
     return flagged
 
 async def _media_threat(message) -> bool:
     mid = message.message_id
-    if message.photo:
-        return await _analyze([await _download_bytes(message.photo[-1])], message)
-
     st = message.sticker
+    doc = message.document
+    clip = message.animation or message.video or message.video_note
+    photo = message.photo
+
+    # PDF Kontrolü
+    if doc and doc.mime_type == "application/pdf":
+        return await _analyze(await _clip_images(doc, mid, ".pdf"), message, doc.file_unique_id)
+
+    if photo:
+        return await _analyze([await _download_bytes(photo[-1])], message, photo[-1].file_unique_id)
+
     if st:
         if st.emoji and any(e in st.emoji for e in NSFW_STICKER_EMOJIS):
             return True
         if st.is_video:
-            return await _analyze(await _clip_images(st, mid, ".webm"), message)
+            return await _analyze(await _clip_images(st, mid, ".webm"), message, st.file_unique_id)
         if st.is_animated:
             tb = await _thumb_bytes(st)
-            return await _analyze([tb] if tb else [], message)
-        return await _analyze([await _download_bytes(st)], message)
+            return await _analyze([tb] if tb else [], message, st.file_unique_id)
+        return await _analyze([await _download_bytes(st)], message, st.file_unique_id)
 
-    clip = message.animation or message.video or message.video_note
     if clip:
-        return await _analyze(await _clip_images(clip, mid, ".mp4"), message)
+        return await _analyze(await _clip_images(clip, mid, ".mp4"), message, clip.file_unique_id)
 
-    doc = message.document
     if doc and doc.mime_type:
         if doc.mime_type.startswith("image/"):
             if (doc.file_size or 0) <= 19 * 1024 * 1024:
-                return await _analyze([await _download_bytes(doc)], message)
+                return await _analyze([await _download_bytes(doc)], message, doc.file_unique_id)
             tb = await _thumb_bytes(doc)
-            return await _analyze([tb] if tb else [], message)
+            return await _analyze([tb] if tb else [], message, doc.file_unique_id)
         if doc.mime_type.startswith("video/"):
-            return await _analyze(await _clip_images(doc, mid, ".mp4"), message)
+            return await _analyze(await _clip_images(doc, mid, ".mp4"), message, doc.file_unique_id)
     return False
 
+def get_media_unique_id(message) -> Optional[str]:
+    if message.photo: return message.photo[-1].file_unique_id
+    if message.sticker: return message.sticker.file_unique_id
+    if message.animation: return message.animation.file_unique_id
+    if message.video: return message.video.file_unique_id
+    if message.video_note: return message.video_note.file_unique_id
+    if message.document: return message.document.file_unique_id
+    if message.audio: return message.audio.file_unique_id
+    if message.voice: return message.voice.file_unique_id
+    return None
+
 async def is_protected_threat(message) -> bool:
+    uid = get_media_unique_id(message)
+    db = load_db()
+    
+    # 0.01 saniyelik Hash Kontrolü (Önceden yasaklanmış mı?)
+    if uid and uid in db["blocked_media"]:
+        return True
+
     txt = message.text or message.caption or ""
     if txt and await asyncio.to_thread(core_text_check, txt):
         return True
@@ -905,6 +956,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{pe('🧹')} <code>/temizle</code>\n"
             f"{pe('🎥')} <code>/oynat</code> <code>/oynatver</code>\n"
             f"{pe('🚨')} <code>/report (mesaj)</code>\n"
+            f"{pe('🖼')} <code>/blockmedia</code> — Medya yasakla\n"
             f"{pe('🚫')} <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n"
             f"{pe('🔗')} <code>/blocklink</code>\n"
             f"{pe('🛡')} <code>/nsfw</code>\n"
@@ -925,6 +977,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{pe('🧹')} <code>/temizle</code>\n"
             f"{pe('🎥')} <code>/oynat</code> <code>/oynatver</code>\n"
             f"{pe('🚨')} <code>/report (message)</code>\n"
+            f"{pe('🖼')} <code>/blockmedia</code> — Block media\n"
             f"{pe('🚫')} <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n"
             f"{pe('🔗')} <code>/blocklink</code>\n"
             f"{pe('🛡')} <code>/nsfw</code>\n"
@@ -1324,6 +1377,37 @@ async def report_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
+# ============ BLOCK MEDIA ============
+async def blockmedia_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = update.effective_message
+    chat = update.effective_chat
+    uid = uid_of(update)
+    
+    # Sadece DM'de ve Owner tarafından kullanılabilir
+    if chat.type != "private" or uid != OWNER_ID:
+        await msg.reply_html(f"{pe('😏')} <b>{denied_reply()}</b>")
+        return
+        
+    reply = msg.reply_to_message
+    if not reply:
+        await msg.reply_html(f"{pe('⚠')} <b>Yasaklamak için bir medyayı yanıtlayın (Fotoğraf, Video, PDF, Sticker vb.)</b>")
+        return
+        
+    target_media = reply
+    uid_media = get_media_unique_id(target_media)
+    
+    if not uid_media:
+        await msg.reply_html(f"{pe('❌')} <b>Bu mesajda geçerli bir medya bulunamadı.</b>")
+        return
+        
+    db = load_db()
+    if uid_media not in db["blocked_media"]:
+        db["blocked_media"].append(uid_media)
+        save_db(db)
+        await msg.reply_html(f"{pe('✅')} <b>Medya başarıyla yasaklandı! Tüm gruplarda anında silinecek.</b>")
+    else:
+        await msg.reply_html(f"{pe('⚠')} <b>Bu medya zaten yasaklı listesinde.</b>")
+
 # ============ BLOCK WORDS / LINK ============
 async def block_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1384,7 +1468,7 @@ async def unmessageediting_command(update: Update, context: ContextTypes.DEFAULT
     db["unmessage_editing"] = not db.get("unmessage_editing", False)
     save_db(db)
     st = "Aktif" if db["unmessage_editing"] else "Devre Dışı"
-    await msg.reply_html(f"{pe('⚡')} <b>Düzenleme engeli:</b> <i>{st}</i>")
+    await msg.reply_html(f"{pe('⚡')} <b>Düzenleme engeli (Tüm üyeler):</b> <i>{st}</i>")
 
 async def nsfw_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1396,7 +1480,7 @@ async def nsfw_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db["nsfw_guard"] = not db.get("nsfw_guard", True)
     save_db(db)
     st = "Aktif" if db["nsfw_guard"] else "Devre Dışı"
-    await msg.reply_html(f"{pe('🛡')} <b>+18 filtresi:</b> <i>{st}</i>")
+    await msg.reply_html(f"{pe('🛡')} <b>+18 ve Tehlikeli Medya Filtresi:</b> <i>{st}</i>")
 
 # ============ REKLAM ============
 async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1555,10 +1639,7 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
     t_list.append(now)
     flood_dict[user.id] = t_list
     if len(t_list) > 5:
-        try:
-            await msg.delete()
-        except Exception:
-            pass
+        asyncio.create_task(msg.delete())
         if len(t_list) == 6:
             try:
                 warn = await context.bot.send_message(chat.id, f"{pe('⚡')} <b>{user.first_name}, çok hızlı mesaj atıyorsun!</b>", parse_mode="HTML")
@@ -1570,6 +1651,12 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     admin_st = await is_admin(chat, user.id)
     txt = msg.text or msg.caption or ""
+
+    # Hızlı hash kontrolü (Anında silme)
+    media_uid = get_media_unique_id(msg)
+    if media_uid and media_uid in db.get("blocked_media", []):
+        asyncio.create_task(msg.delete()) # Arka planda milisaniyeler içinde siler
+        return
 
     if txt:
         chat_filters = db.get("filters", {}).get(str(chat.id), {})
@@ -1584,10 +1671,11 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
                     break
 
     if not admin_st and db.get("nsfw_guard", True):
+        # AI kontrolü başlar, sakıncalıysa anında silinir
         if await is_protected_threat(msg):
+            asyncio.create_task(msg.delete()) # Arka planda anında sil
             try:
-                await msg.delete()
-                alert = await context.bot.send_message(chat.id, f"{pe('🛑')} <b>Report Protection: Sakıncalı veya +18 içerik engellendi!</b>", parse_mode="HTML")
+                alert = await context.bot.send_message(chat.id, f"{pe('🛑')} <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
                 await asyncio.sleep(3)
                 await alert.delete()
             except Exception:
@@ -1598,20 +1686,14 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
         has_ent = any(e.type in ["url", "text_link"] for e in (msg.entities or msg.caption_entities or []))
         has_reg = bool(re.search(r"(https?://|www\.|t\.me/)", txt))
         if has_ent or has_reg:
-            try:
-                await msg.delete()
-                return
-            except Exception:
-                pass
+            asyncio.create_task(msg.delete())
+            return
 
     l_txt = txt.lower()
     for bw in db.get("blocked_words", []):
         if bw and bw in l_txt:
-            try:
-                await msg.delete()
-                return
-            except Exception:
-                pass
+            asyncio.create_task(msg.delete())
+            return
 
 async def channel_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
     post = update.channel_post
@@ -1625,6 +1707,13 @@ async def channel_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
     save_db(db)
 
     txt = post.text or post.caption or ""
+    
+    # Hızlı hash kontrolü (Anında silme)
+    media_uid = get_media_unique_id(post)
+    if media_uid and media_uid in db.get("blocked_media", []):
+        asyncio.create_task(post.delete())
+        return
+
     if txt:
         chat_filters = db.get("filters", {}).get(str(chat.id), {})
         if chat_filters:
@@ -1639,14 +1728,11 @@ async def channel_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if db.get("nsfw_guard", True):
         if await is_protected_threat(post):
+            asyncio.create_task(post.delete())
             try:
-                await post.delete()
-                try:
-                    alert = await context.bot.send_message(chat.id, f"{pe('🛑')} <b>Report Protection: +18 / sakıncalı içerik engellendi!</b>", parse_mode="HTML")
-                    await asyncio.sleep(3)
-                    await alert.delete()
-                except Exception:
-                    pass
+                alert = await context.bot.send_message(chat.id, f"{pe('🛑')} <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
+                await asyncio.sleep(3)
+                await alert.delete()
             except Exception:
                 pass
             return
@@ -1655,19 +1741,13 @@ async def channel_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
         has_ent = any(e.type in ["url", "text_link"] for e in (post.entities or post.caption_entities or []))
         has_reg = bool(re.search(r"(https?://|www\.|t\.me/)", txt))
         if has_ent or has_reg:
-            try:
-                await post.delete()
-            except Exception:
-                pass
+            asyncio.create_task(post.delete())
             return
 
     l_txt = txt.lower()
     for bw in db.get("blocked_words", []):
         if bw and bw in l_txt:
-            try:
-                await post.delete()
-            except Exception:
-                pass
+            asyncio.create_task(post.delete())
             return
 
 async def edited_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1677,18 +1757,18 @@ async def edited_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not edited and not channel_edited:
         return
     target = edited or channel_edited
+    chat = target.chat
+    
     if db.get("unmessage_editing", False):
-        try:
-            await target.delete()
+        # Eğer admin değilse anında sil (Sadece kendi mesajı değil, başkalarının da)
+        user_id = target.from_user.id if target.from_user else 0
+        if not await is_admin(chat, user_id):
+            asyncio.create_task(target.delete())
             return
-        except Exception:
-            pass
+
     if db.get("nsfw_guard", True):
         if await is_protected_threat(target):
-            try:
-                await target.delete()
-            except Exception:
-                pass
+            asyncio.create_task(target.delete())
 
 # ============ CALLBACK ============
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1726,6 +1806,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{pe('👤')} <code>/info</code> | {pe('🧹')} <code>/temizle</code>\n"
                 f"{pe('🎥')} <code>/oynat</code> | <code>/oynatver</code>\n"
                 f"{pe('🚨')} <code>/report (mesaj)</code>\n"
+                f"{pe('🖼')} <code>/blockmedia</code> (DM'de yanıtla)\n"
                 f"{pe('🚫')} <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n"
                 f"{pe('🔗')} <code>/blocklink</code> | {pe('🛡')} <code>/nsfw</code>\n"
                 f"{pe('🛡')} <code>/snapshot</code> | {pe('⚡')} <code>/unmessageediting</code>\n"
@@ -1743,6 +1824,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{pe('👤')} <code>/info</code> | {pe('🧹')} <code>/temizle</code>\n"
                 f"{pe('🎥')} <code>/oynat</code> | <code>/oynatver</code>\n"
                 f"{pe('🚨')} <code>/report (message)</code>\n"
+                f"{pe('🖼')} <code>/blockmedia</code> (reply in DM)\n"
                 f"{pe('🚫')} <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n"
                 f"{pe('🔗')} <code>/blocklink</code> | {pe('🛡')} <code>/nsfw</code>\n"
                 f"{pe('🛡')} <code>/snapshot</code> | {pe('⚡')} <code>/unmessageediting</code>\n"
@@ -1763,10 +1845,11 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{pe('🛡')} <b>REPORT PROTECTION Paneli</b>\n\n"
             f"{pe('🛑')} <b>Savunma Kalkanı:</b> <i>Aktif</i>\n"
             f"{pe('⚡')} <b>Anti-Flood:</b> <i>Aktif (5sn / 5 Msg)</i>\n"
-            f"{pe('🛡')} <b>+18 Filtresi:</b> <i>{n_st}</i>\n"
+            f"{pe('🛡')} <b>+18 ve Tehlikeli Medya:</b> <i>{n_st}</i>\n"
             f"{pe('🔗')} <b>Link Engeli:</b> <i>{l_st}</i>\n"
-            f"{pe('📝')} <b>Düzenleme Engelleyici:</b> <i>{e_st}</i>\n"
-            f"{pe('🛡')} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>"
+            f"{pe('📝')} <b>Düzenleme Engelleyici (Tüm Üyeler):</b> <i>{e_st}</i>\n"
+            f"{pe('🛡')} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
+            f"{pe('🚫')} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>"
         )
         kb = InlineKeyboardMarkup([[styled_button("Ana Menü", "🏠", callback_data="home", style="success")]])
         try:
@@ -1780,7 +1863,8 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{pe('👥')} <b>Kayıtlı Kullanıcı:</b> <i>{len(db.get('users', {}))}</i>\n"
             f"{pe('🌐')} <b>Kayıtlı Grup/Kanal:</b> <i>{len(db.get('chats', {}))}</i>\n"
             f"{pe('🎵')} <b>Önbellekteki Şarkı:</b> <i>{len(db.get('songs_cache', {}))}</i>\n"
-            f"{pe('🛡')} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>"
+            f"{pe('🛡')} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
+            f"{pe('🚫')} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>"
         )
         kb = InlineKeyboardMarkup([[styled_button("Ana Menü", "🏠", callback_data="home", style="danger")]])
         try:
@@ -1860,6 +1944,7 @@ def main():
         "oynat": oynat_command,
         "oynatver": oynatver_command,
         "report": report_command,
+        "blockmedia": blockmedia_command,
     }
     for name, fn in commands.items():
         app.add_handler(CommandHandler(name, fn, filters=cmd_filter))
