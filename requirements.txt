@@ -6,3 +6,4 @@ yt-dlp
 pyrogram
 py-tgcalls
 tgcrypto
+PyMuPDF
