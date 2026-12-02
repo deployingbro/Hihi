@@ -46,14 +46,12 @@ except ImportError:
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9015008628:AAH3P-BFD_gxDDc4z7Qp8p_v0N3SAxWBzj0")
 OWNER_ID = int(os.getenv("OWNER_ID", "8913966694"))
 
-# Grok API (xAI) Ayarları
-GROK_API_KEY = os.getenv("GROK_API_KEY", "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")
-GROK_API_BASE = "https://api.x.ai/v1"
-GROK_MODELS = [
-    "grok-4.3",          # En güçlü model
-    "grok-2-vision-latest" # Yedek model
-]
-USE_GROK_TEXT = True
+# Groq API (groq.com) Ayarları - Görsel ve Metin için en güçlü modeller
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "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")
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_TEXT_MODEL = "llama-3.3-70b-versatile"
+GROQ_VISION_MODEL = "llama-3.2-90b-vision-preview"
+USE_GROQ_TEXT = True
 
 API_ID = int(os.getenv("API_ID", "36061652"))
 API_HASH = os.getenv("API_HASH", "e4b5d77ebea67ee833e76388b271157e")
@@ -274,95 +272,64 @@ TATLIM_DENIED = [
 def denied_reply() -> str:
     return style_text(random.choice(TATLIM_DENIED))
 
-# ==================== GROK (xAI) ====================
-_GROK_BLOCKED = "__BLOCKED__"
-_BLOCK_FINISH = {"SAFETY", "PROHIBITED_CONTENT", "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "BLOCKLIST"}
-_SAFETY_OFF = [
-    {"category": c, "threshold": "BLOCK_NONE"}
-    for c in (
-        "HARM_CATEGORY_HARASSMENT",
-        "HARM_CATEGORY_HATE_SPEECH",
-        "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-        "HARM_CATEGORY_DANGEROUS_CONTENT",
-    )
-]
-_GROK_URL = f"{GROK_API_BASE}/chat/completions"
-_grok_state: Dict[str, Any] = {
-    "model": None, "auth": "bearer", "down_until": 0.0,
+# ==================== GROQ API (LLAMA) ====================
+_groq_state: Dict[str, Any] = {
+    "down_until": 0.0,
     "last_error": None, "notified_at": 0.0
 }
 
-def _grok_parse(data: dict) -> Optional[str]:
-    # OpenAI uyumlu format
+def _groq_parse(data: dict) -> Optional[str]:
     try:
         choices = data.get("choices", [])
         if not choices:
             return None
         message = choices[0].get("message", {})
         content = message.get("content", "")
-        if isinstance(content, list):
-            text = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-        else:
-            text = str(content)
-        if text.strip():
-            return text
-        return None
+        return content.strip() if content else None
     except Exception as e:
-        logger.warning(f"Grok parse error: {e}")
+        logger.warning(f"Groq parse error: {e}")
         return None
 
-def _grok_request(payload: dict, timeout: int = 15) -> Optional[str]:
-    if not GROK_API_KEY:
+def _groq_request(payload: dict, timeout: int = 15) -> Optional[str]:
+    if not GROQ_API_KEY:
         return None
-    if time.time() < _grok_state["down_until"]:
+    if time.time() < _groq_state["down_until"]:
         return None
 
     headers = {
         "Content-Type": "application/json",
-        "Authorization": f"Bearer {GROK_API_KEY}"
+        "Authorization": f"Bearer {GROQ_API_KEY}"
     }
 
-    models = list(GROK_MODELS)
-    if _grok_state["model"] in models:
-        models.remove(_grok_state["model"])
-        models.insert(0, _grok_state["model"])
+    try:
+        res = requests.post(GROQ_API_URL, json=payload, headers=headers, timeout=timeout)
+        if res.status_code == 200:
+            out = _groq_parse(res.json())
+            _groq_state["last_error"] = None if out is not None else "Boş cevap döndü"
+            return out
+        else:
+            _groq_state["last_error"] = f"HTTP {res.status_code}: {res.text[:300]}"
+            logger.warning("Groq API: " + _groq_state["last_error"])
+            _groq_state["down_until"] = time.time() + 15
+            return None
+    except Exception as e:
+        _groq_state["last_error"] = f"Bağlantı hatası: {e}"
+        logger.warning("Groq API: " + _groq_state["last_error"])
+        _groq_state["down_until"] = time.time() + 15
+        return None
 
-    last_err = None
-    for model in models:
-        payload["model"] = model
-        try:
-            res = requests.post(_GROK_URL, json=payload, headers=headers, timeout=timeout)
-            if res.status_code == 200:
-                _grok_state["model"] = model
-                out = _grok_parse(res.json())
-                _grok_state["last_error"] = None if out is not None else f"[{model}] boş cevap"
-                return out
-            else:
-                last_err = f"[{model}] HTTP {res.status_code}: {res.text[:300]}"
-                logger.warning("Grok " + last_err)
-                if res.status_code in (401, 403):
-                    # API anahtarı hatası, diğer modelleri denemeye gerek yok
-                    break
-        except Exception as e:
-            last_err = f"[{model}] bağlantı hatası: {e}"
-            logger.warning("Grok " + last_err)
-
-    _grok_state["last_error"] = last_err
-    _grok_state["down_until"] = time.time() + 30  # 30 saniye bekle
-    return None
-
-def grok_selftest() -> str:
+def groq_selftest() -> str:
     payload = {
-        "model": GROK_MODELS[0],
+        "model": GROQ_TEXT_MODEL,
         "messages": [{"role": "user", "content": "Reply with exactly one word: OK"}],
         "max_tokens": 10,
         "temperature": 0.0
     }
-    _grok_state["down_until"] = 0.0
-    r = _grok_request(payload, timeout=15)
+    _groq_state["down_until"] = 0.0
+    r = _groq_request(payload, timeout=15)
     if r:
-        return f"ÇALIŞIYOR (model={_grok_state['model']})"
-    return f"ÇALIŞMIYOR -> {_grok_state['last_error']}"
+        return f"ÇALIŞIYOR (model={GROQ_TEXT_MODEL})"
+    return f"ÇALIŞMIYOR -> {_groq_state['last_error']}"
 
 VISION_PROMPT = (
     "You are a strict NSFW moderation classifier for a Telegram group. You will receive one or more images "
@@ -407,32 +374,30 @@ def core_vision_check(b64s) -> bool:
             "image_url": {"url": f"data:image/jpeg;base64,{b}"}
         })
     payload = {
+        "model": GROQ_VISION_MODEL,
         "messages": [{"role": "user", "content": content}],
-        "max_tokens": 2048,
+        "max_tokens": 1024,
         "temperature": 0.0
     }
-    result = _grok_request(payload, timeout=20)
+    result = _groq_request(payload, timeout=20)
     if result is None:
         return False
-    if result == _GROK_BLOCKED:
-        return True
     return _vision_flagged(result)
 
 def core_text_check(text: str) -> bool:
     if fast_bad_word(text):
         return True
-    if not USE_GROK_TEXT or len(text.strip()) < 8:
+    if not USE_GROQ_TEXT or len(text.strip()) < 8:
         return False
     payload = {
+        "model": GROQ_TEXT_MODEL,
         "messages": [{"role": "user", "content": TEXT_PROMPT + text[:1500]}],
-        "max_tokens": 512,
+        "max_tokens": 50,
         "temperature": 0.0
     }
-    result = _grok_request(payload, timeout=15)
+    result = _groq_request(payload, timeout=10)
     if result is None:
         return False
-    if result == _GROK_BLOCKED:
-        return True
     return _is_yes(result)
 # =========================================================
 
@@ -504,15 +469,15 @@ async def _clip_images(media, message_id: int, ext: str) -> List[bytes]:
     tb = await _thumb_bytes(media)
     return [tb] if tb else []
 
-async def _notify_owner_grok(message):
-    if time.time() - _grok_state["notified_at"] < 600:
+async def _notify_owner_groq(message):
+    if time.time() - _groq_state["notified_at"] < 600:
         return
-    _grok_state["notified_at"] = time.time()
+    _groq_state["notified_at"] = time.time()
     try:
         await message.get_bot().send_message(
             OWNER_ID,
-            "⚠️ Grok API çalışmıyor, bu medya +18 için KONTROL EDİLEMEDİ.\n"
-            f"Son hata: {str(_grok_state['last_error'])[:300]}"
+            "⚠️ Groq API çalışmıyor, bu medya +18 için KONTROL EDİLEMEDİ.\n"
+            f"Son hata: {str(_groq_state['last_error'])[:300]}"
         )
     except Exception:
         pass
@@ -527,8 +492,8 @@ async def _analyze(images: List[bytes], message) -> bool:
     if not b64s:
         return False
     flagged = await asyncio.to_thread(core_vision_check, b64s)
-    if not flagged and _grok_state["last_error"]:
-        await _notify_owner_grok(message)
+    if not flagged and _groq_state["last_error"]:
+        await _notify_owner_groq(message)
     return flagged
 
 async def _media_threat(message) -> bool:
@@ -810,10 +775,10 @@ async def _on_any_chat(bot, chat):
 
 async def post_init_setup(app):
     try:
-        status = await asyncio.to_thread(grok_selftest)
-        print(f"[Grok] {status}", flush=True)
+        status = await asyncio.to_thread(groq_selftest)
+        print(f"[Groq] {status}", flush=True)
     except Exception as e:
-        print(f"[Grok] test hatası: {e}", flush=True)
+        print(f"[Groq] test hatası: {e}", flush=True)
     rights = ChatAdministratorRights(
         is_anonymous=False, can_manage_chat=True, can_delete_messages=True,
         can_manage_video_chats=True, can_restrict_members=True, can_promote_members=True,
