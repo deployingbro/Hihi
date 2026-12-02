@@ -4,5 +4,4 @@ Pillow
 requests
 yt-dlp
 pyrogram
-pytgcalls
-TgCrypto
+py-tgcalls
