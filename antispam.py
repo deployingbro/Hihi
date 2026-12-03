@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import random
+import sys
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
@@ -16,7 +17,7 @@ import requests
 import yt_dlp
 
 try:
-    import pymupdf as fitz  # Uyarıyı gidermek için pymupdf olarak import edildi
+    import pymupdf as fitz
     HAS_PDF = True
 except ImportError:
     HAS_PDF = False
@@ -54,20 +55,22 @@ except ImportError:
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9015008628:AAH3P-BFD_gxDDc4z7Qp8p_v0N3SAxWBzj0")
 OWNER_ID = int(os.getenv("OWNER_ID", "8913966694"))
 
-# Groq API (groq.com) Ayarları
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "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")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_TEXT_MODEL = "openai/gpt-oss-120b" 
 GROQ_VISION_MODEL = "llama-3.2-90b-vision-preview" 
 USE_GROQ_TEXT = True
 
-# YouTube Çerezleri
 YOUTUBE_COOKIES = os.getenv("YOUTUBE_COOKIES", "")
 
 API_ID = int(os.getenv("API_ID", "36061652"))
 API_HASH = os.getenv("API_HASH", "e4b5d77ebea67ee833e76388b271157e")
 SESSION_STRING = os.getenv("SESSION_STRING", "") 
 # =================================================
+
+# Pyrogram Global Değişkenleri
+app_pyro = None
+calls = None
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("ReportProtectionCore")
@@ -525,6 +528,33 @@ async def _on_any_chat(bot, chat):
         if me.status in ("administrator", "creator"): await _save_identity_snapshot(bot, chat)
     except Exception: pass
 
+# ============ CHAT MEMBER UPDATE (HATA ÇÖZÜMÜ) ============
+async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    result = update.my_chat_member
+    if not result:
+        return
+    new_status = result.new_chat_member.status
+    old_status = result.old_chat_member.status
+    chat = update.effective_chat
+    
+    if new_status in ("administrator", "creator") and old_status not in ("administrator", "creator"):
+        # Bot gruba admin olarak eklendiğinde kimlik snapshot'ı al
+        if chat:
+            await _save_identity_snapshot(context.bot, chat)
+            try:
+                await context.bot.send_message(
+                    chat.id, 
+                    "🛡️ <b>Report Protection aktif!</b>\n\nBu grupta koruma kalkanı devreye alındı. İyi sohbetler!", 
+                    parse_mode="HTML"
+                )
+            except Exception:
+                pass
+    elif new_status in ("left", "kicked"):
+        # Bot gruptan atıldığında snapshot'ı temizle
+        db = load_db()
+        if chat and str(chat.id) in db.get("identity_guard", {}):
+            db["identity_guard"].pop(str(chat.id), None)
+            save_db(db)
 # =========================================================
 
 # ============ HESAP EKLEME (CONVERSATION) ============
@@ -586,11 +616,10 @@ async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await client.disconnect()
     await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.")
     
-    # Hesap eklendiğinde canlı sohbeti başlatmayı dene
     global app_pyro, calls
     if HAS_VC:
         try:
-            if 'calls' not in globals() or not calls:
+            if app_pyro is None or calls is None:
                 app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
                 calls = PyTgCalls(app_pyro)
                 await app_pyro.start()
@@ -616,7 +645,7 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
         global app_pyro, calls
         if HAS_VC:
             try:
-                if 'calls' not in globals() or not calls:
+                if app_pyro is None or calls is None:
                     app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
                     calls = PyTgCalls(app_pyro)
                     await app_pyro.start()
@@ -1161,15 +1190,13 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db["songs_cache"][title] = info.get("webpage_url", "")
         save_db(db)
         
-        # Canlı sohbet için session kontrolü
         session_string = db["user_sessions"].get(str(OWNER_ID))
         if not session_string or not HAS_VC:
             await wait.edit_text("⚠ <b>Canlı sohbet özelliği kullanılamıyor. Lütfen admin panelinden hesap ekleyin.</b>", parse_mode="HTML")
             return
 
-        # Eğer oturum daha önce başlatılmadıysa başlat
         global app_pyro, calls
-        if 'calls' not in globals() or not calls:
+        if app_pyro is None or calls is None:
             app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
             calls = PyTgCalls(app_pyro)
             await app_pyro.start()
@@ -1399,7 +1426,6 @@ def main():
         sys.exit(1)
 
     global app_pyro, calls
-    # Eğer Railway'de SESSION_STRING env değişkeni girilmişse onu kullan, yoksa panelden eklenmesini bekle
     if HAS_VC and SESSION_STRING:
         try:
             app_pyro = Client("antispam_vc", api_id=API_ID, api_hash=API_HASH, session_string=SESSION_STRING, in_memory=True)
@@ -1437,7 +1463,8 @@ def main():
     }
     for name, fn in commands.items(): app.add_handler(CommandHandler(name, fn, filters=cmd_filter))
 
-    app.add_handler(ChatMemberHandler(member_update, ChatMemberHandler.MY_CHAT_MEMBER))
+    # DÜZELTİLEN KISIM: chat_member_update fonksiyonu eklendi
+    app.add_handler(ChatMemberHandler(chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(callback_handler))
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE | filters.UpdateType.EDITED_CHANNEL_POST, edited_guard))
     app.add_handler(MessageHandler(filters.UpdateType.CHANNEL_POST & ~filters.COMMAND, channel_guard))
@@ -1451,7 +1478,7 @@ def main():
 
     app.run_polling(
         drop_pending_updates=True,
-        allowed_updates=["message", "edited_message", "channel_post", "edited_channel_post", "callback_query"]
+        allowed_updates=["message", "edited_message", "channel_post", "edited_channel_post", "callback_query", "my_chat_member"]
     )
 
 if __name__ == "__main__":
