@@ -5,5 +5,5 @@ requests
 yt-dlp
 pyrogram
 py-tgcalls
-tgcrypto
+TgCrypto
 PyMuPDF
