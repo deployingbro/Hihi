@@ -339,11 +339,14 @@ EMOJI = {
     "blue_circle": pe("🔵"), "purple_circle": pe("🟣"), "pink_circle": pe("🩷"),
     "red_circle": pe("🔴"), "yellow_circle": pe("🟡"), "white_circle": pe("⚪"),
     "black_circle": pe("⚫"), "repeat_one": pe("🔂"),
+    "mute": pe("🔇"),
 }
 
 def pe_btn(char: str) -> str:
-    """Buton içi premium emoji (Telegram butonlarda HTML kabul etmediği için fallback emoji döner, 
-    ancak Bot API 7.4+ ile butonlarda sadece text desteklenir. Burada emoji metni döneriz.)"""
+    """Butonlar için özel emoji ID'sini döndürür.
+    Not: Butonlarda HTML (<tg-emoji>) çalışmaz. Sadece 'icon_custom_emoji_id' kullanılabilir.
+    Bu fonksiyon sadece metin döndürür, emoji ID'si ayrıca InlineKeyboardButton'a verilmelidir.
+    """
     return char
 
 # ==================== GROQ API ====================
@@ -854,10 +857,11 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     asyncio.create_task(cache_user(user))
     text = f"{EMOJI['globe']} <b>REPORT PROTECTION</b>\n\n<i>Lütfen dil seçin / Please select your language:</i>"
+    # Butonlarda style parametresi kaldırıldı (hata önlemek için)
     kb = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton(f"{pe_btn('🇹🇷')} Türkçe", callback_data="lang_tr", style="primary"),
-            InlineKeyboardButton(f"{pe_btn('🇬🇧')} English", callback_data="lang_en", style="success")
+            InlineKeyboardButton(f"{pe_btn('🇹🇷')} Türkçe", callback_data="lang_tr"),
+            InlineKeyboardButton(f"{pe_btn('🇬🇧')} English", callback_data="lang_en")
         ]
     ])
     await msg.reply_html(text, reply_markup=kb)
@@ -1611,7 +1615,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
                 f"{EMOJI['megaphone']} <code>/reklam</code>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home", style="danger")]
+            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1629,7 +1633,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
                 f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home", style="danger")]
+            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1642,7 +1646,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
                 f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home", style="danger")]
+            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1652,14 +1656,14 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text = f"{EMOJI['crown']} <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"{EMOJI['crown']} <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
         b1, b2, b3 = f"{pe_btn('🛠')} Komut Menüsü", f"{pe_btn('🛡')} Koruma Durumu", f"{pe_btn('📊')} Sistem Belleği" if lang == "tr" else f"{pe_btn('🛠')} Command Menu", f"{pe_btn('🛡')} Protection Status", f"{pe_btn('📊')} System Memory"
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(b1, callback_data="cmd_menu", style="primary"), InlineKeyboardButton(b2, callback_data="sec_menu", style="success")],
-            [InlineKeyboardButton(b3, callback_data="stats_menu", style="danger")]
+            [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
+            [InlineKeyboardButton(b3, callback_data="stats_menu")]
         ])
         if user_id == OWNER_ID:
             kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton(f"{pe_btn('👤')} Hesap Ekle", callback_data="add_account", style="primary")],
-                [InlineKeyboardButton(b1, callback_data="cmd_menu", style="primary"), InlineKeyboardButton(b2, callback_data="sec_menu", style="success")],
-                [InlineKeyboardButton(b3, callback_data="stats_menu", style="danger")]
+                [InlineKeyboardButton(f"{pe_btn('👤')} Hesap Ekle", callback_data="add_account")],
+                [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
+                [InlineKeyboardButton(b3, callback_data="stats_menu")]
             ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
