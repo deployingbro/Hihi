@@ -260,6 +260,10 @@ def pe(char: str) -> str:
         return f'<tg-emoji emoji-id="{eid}">{char}</tg-emoji>'
     return char
 
+def get_emoji_id(char: str) -> Optional[str]:
+    """Butonlar için emoji ID'sini döndürür."""
+    return PREMIUM_EMOJIS.get(char)
+
 # Metinlerde kullanmak için kısayollar
 EMOJI = {
     "shield": pe("🛡"), "crown": pe("👑"), "fire": pe("🔥"), "star": pe("⭐"),
@@ -729,95 +733,89 @@ async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE)
             db["identity_guard"].pop(str(chat.id), None)
             save_db(db)
 
-# ============ HESAP EKLEME (DOĞRUDAN CALLBACK İLE) ============
-async def start_add_account(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    if query.from_user.id != OWNER_ID: return
-    await query.message.edit_text(f"{EMOJI['user']} Lütfen API ID girin:", parse_mode="HTML")
-    context.user_data['adding_account'] = 'api_id'
-
-async def get_api_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data.get('adding_account') != 'api_id': return
-    try: context.user_data['api_id'] = int(update.message.text.strip())
-    except ValueError:
-        await update.message.reply_text(f"{EMOJI['cross']} Geçersiz API ID. Tekrar girin:", parse_mode="HTML")
-        return
-    await update.message.reply_text(f"{EMOJI['link']} Lütfen API Hash girin:", parse_mode="HTML")
-    context.user_data['adding_account'] = 'api_hash'
-
-async def get_api_hash(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data.get('adding_account') != 'api_hash': return
-    context.user_data['api_hash'] = update.message.text.strip()
-    await update.message.reply_text(f"{EMOJI['user']} Lütfen Telefon Numarasını girin (+905...):", parse_mode="HTML")
-    context.user_data['adding_account'] = 'phone'
-
-async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data.get('adding_account') != 'phone': return
-    phone = update.message.text.strip()
-    context.user_data['phone'] = phone
-    client = Client(f"session_{phone}", api_id=context.user_data['api_id'], api_hash=context.user_data['api_hash'], in_memory=True)
-    await client.connect()
+# ============ BUTON YARDIMCISI ============
+def make_button(text: str, callback_data: str, style: str = "primary", emoji: str = None):
+    """
+    Renkli ve premium emojili buton oluşturucu.
+    style: 'primary' (mavi), 'success' (yeşil), 'danger' (kırmızı)
+    emoji: Standart emoji karakteri (ör: '👤')
+    """
+    kwargs = {"text": text, "callback_data": callback_data, "style": style}
+    if emoji:
+        eid = get_emoji_id(emoji)
+        if eid:
+            kwargs["icon_custom_emoji_id"] = eid
     try:
-        sent_code = await client.send_code(phone)
-        context.user_data['phone_code_hash'] = sent_code.phone_code_hash
-        context.user_data['client'] = client
-        await update.message.reply_text(f"{EMOJI['speech']} Lütfen Telegram'dan gelen doğrulama kodunu girin:", parse_mode="HTML")
-        context.user_data['adding_account'] = 'code'
-    except Exception as e:
-        await client.disconnect()
-        await update.message.reply_text(f"{EMOJI['cross']} Kod gönderilemedi: {e}", parse_mode="HTML")
-        context.user_data['adding_account'] = None
+        # Eğer kütüphane sürümü desteklemiyorsa hata vermemesi için try-except
+        return InlineKeyboardButton(**kwargs)
+    except TypeError:
+        # Sürüm eskiyse style ve icon_custom_emoji_id'yi kaldırıp dene
+        fallback_kwargs = {"text": f"{emoji} {text}" if emoji else text, "callback_data": callback_data}
+        return InlineKeyboardButton(**fallback_kwargs)
 
-async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data.get('adding_account') != 'code': return
-    code = update.message.text.strip()
-    client = context.user_data.get('client')
-    try:
-        await client.sign_in(context.user_data['phone'], context.user_data['phone_code_hash'], code)
-    except SessionPasswordNeeded:
-        await update.message.reply_text(f"{EMOJI['lock']} İki Adımlı Doğrulama (2FA) şifrenizi girin:", parse_mode="HTML")
-        context.user_data['adding_account'] = '2fa'
-        return
-    except Exception as e:
-        await update.message.reply_text(f"{EMOJI['cross']} Giriş başarısız: {e}", parse_mode="HTML")
-        await client.disconnect()
-        context.user_data['adding_account'] = None
-        return
+# ============ HESAP EKLEME (TEK HANDLER) ============
+async def handle_account_creation(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Hesap ekleme akışını tek bir fonksiyonda yönetir."""
+    state = context.user_data.get('add_account_state')
+    if not state:
+        return # Bu bir hesap ekleme mesajı değil
     
-    session_string = await client.export_session_string()
-    db = load_db()
-    db["user_sessions"][str(update.effective_user.id)] = session_string
-    save_db(db)
-    await client.disconnect()
-    await update.message.reply_text(f"{EMOJI['check']} Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.", parse_mode="HTML")
-    context.user_data['adding_account'] = None
+    text = update.message.text.strip()
     
-    global app_pyro, calls
-    if HAS_VC:
+    if state == 'api_id':
+        try: 
+            context.user_data['api_id'] = int(text)
+        except ValueError:
+            await update.message.reply_html(f"{EMOJI['cross']} <b>Geçersiz API ID. Lütfen sadece rakam girin:</b>")
+            return
+        context.user_data['add_account_state'] = 'api_hash'
+        await update.message.reply_html(f"{EMOJI['link']} <b>Lütfen API Hash girin:</b>")
+        
+    elif state == 'api_hash':
+        context.user_data['api_hash'] = text
+        context.user_data['add_account_state'] = 'phone'
+        await update.message.reply_html(f"{EMOJI['user']} <b>Lütfen Telefon Numarasını girin (+905...):</b>")
+        
+    elif state == 'phone':
+        phone = text
+        context.user_data['phone'] = phone
+        await update.message.reply_html(f"{EMOJI['hourglass']} <b>Bağlanıyor, lütfen bekleyin...</b>")
+        client = Client(f"session_{phone}", api_id=context.user_data['api_id'], api_hash=context.user_data['api_hash'], in_memory=True)
+        await client.connect()
         try:
-            if app_pyro is None or calls is None:
-                app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
-                calls = PyTgCalls(app_pyro)
-                await app_pyro.start()
-                await calls.start()
-                print("[VC] Dinamik Pyrogram ve PyTgCalls başlatıldı.", flush=True)
+            sent_code = await client.send_code(phone)
+            context.user_data['phone_code_hash'] = sent_code.phone_code_hash
+            context.user_data['client'] = client
+            context.user_data['add_account_state'] = 'code'
+            await update.message.reply_html(f"{EMOJI['speech']} <b>Lütfen Telegram'dan gelen doğrulama kodunu girin:</b>")
         except Exception as e:
-            print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
-
-async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data.get('adding_account') != '2fa': return
-    password = update.message.text.strip()
-    client = context.user_data.get('client')
-    try:
-        await client.check_password(password)
+            await client.disconnect()
+            context.user_data['add_account_state'] = None
+            await update.message.reply_html(f"{EMOJI['cross']} <b>Kod gönderilemedi:</b> <i>{e}</i>")
+            
+    elif state == 'code':
+        code = text
+        client = context.user_data.get('client')
+        try:
+            await client.sign_in(context.user_data['phone'], context.user_data['phone_code_hash'], code)
+        except SessionPasswordNeeded:
+            context.user_data['add_account_state'] = '2fa'
+            await update.message.reply_html(f"{EMOJI['lock']} <b>İki Adımlı Doğrulama (2FA) şifrenizi girin:</b>")
+            return
+        except Exception as e:
+            await update.message.reply_html(f"{EMOJI['cross']} <b>Giriş başarısız:</b> <i>{e}</i>")
+            await client.disconnect()
+            context.user_data['add_account_state'] = None
+            return
+        
+        # Başarılı giriş
         session_string = await client.export_session_string()
         db = load_db()
         db["user_sessions"][str(update.effective_user.id)] = session_string
         save_db(db)
         await client.disconnect()
-        await update.message.reply_text(f"{EMOJI['check']} Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.", parse_mode="HTML")
-        context.user_data['adding_account'] = None
+        context.user_data['add_account_state'] = None
+        await update.message.reply_html(f"{EMOJI['check']} <b>Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.</b>")
         
         global app_pyro, calls
         if HAS_VC:
@@ -830,11 +828,40 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     print("[VC] Dinamik Pyrogram ve PyTgCalls başlatıldı.", flush=True)
             except Exception as e:
                 print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
-                
-    except Exception as e:
-        await update.message.reply_text(f"{EMOJI['cross']} 2FA başarısız: {e}", parse_mode="HTML")
-        await client.disconnect()
-        context.user_data['adding_account'] = None
+
+    elif state == '2fa':
+        password = text
+        client = context.user_data.get('client')
+        try:
+            await client.check_password(password)
+            session_string = await client.export_session_string()
+            db = load_db()
+            db["user_sessions"][str(update.effective_user.id)] = session_string
+            save_db(db)
+            await client.disconnect()
+            context.user_data['add_account_state'] = None
+            await update.message.reply_html(f"{EMOJI['check']} <b>Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.</b>")
+            
+            global app_pyro, calls
+            if HAS_VC:
+                try:
+                    if app_pyro is None or calls is None:
+                        app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
+                        calls = PyTgCalls(app_pyro)
+                        await app_pyro.start()
+                        await calls.start()
+                        print("[VC] Dinamik Pyrogram ve PyTgCalls başlatıldı.", flush=True)
+                except Exception as e:
+                    print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
+                    
+        except Exception as e:
+            await update.message.reply_html(f"{EMOJI['cross']} <b>2FA başarısız:</b> <i>{e}</i>")
+            await client.disconnect()
+            context.user_data['add_account_state'] = None
+
+def is_adding_account(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Sadece hesap ekleme modundaysa True döner."""
+    return context.user_data.get('add_account_state') is not None
 
 # ============ BAŞLANGIÇ ============
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -847,11 +874,11 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     asyncio.create_task(cache_user(user))
     text = f"{EMOJI['globe']} <b>REPORT PROTECTION</b>\n\n<i>Lütfen dil seçin / Please select your language:</i>"
-    # Butonlarda style parametresi kaldırıldı (hata önlemek için)
+    
     kb = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton(f"🇹🇷 Türkçe", callback_data="lang_tr"),
-            InlineKeyboardButton(f"🇬🇧 English", callback_data="lang_en")
+            make_button("Türkçe", "lang_tr", style="primary", emoji="🇹🇷"),
+            make_button("English", "lang_en", style="success", emoji="🇬🇧")
         ]
     ])
     await msg.reply_html(text, reply_markup=kb)
@@ -1605,7 +1632,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
                 f"{EMOJI['megaphone']} <code>/reklam</code>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏠 Ana Menü", callback_data="home")]
+            [make_button("Ana Menü", "home", style="danger", emoji="🏠")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1623,7 +1650,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
                 f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏠 Ana Menü", callback_data="home")]
+            [make_button("Ana Menü", "home", style="danger", emoji="🏠")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1636,7 +1663,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
                 f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏠 Ana Menü", callback_data="home")]
+            [make_button("Ana Menü", "home", style="danger", emoji="🏠")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1644,25 +1671,31 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "home":
         user = query.from_user
         text = f"{EMOJI['crown']} <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"{EMOJI['crown']} <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
-        # DÜZELTME: b1, b2, b3 değişkenlerine atama düzgün yapıldı
-        b1 = "🛠 Komut Menüsü" if lang == "tr" else "🛠 Command Menu"
-        b2 = "🛡 Koruma Durumu" if lang == "tr" else "🛡 Protection Status"
-        b3 = "📊 Sistem Belleği" if lang == "tr" else "📊 System Memory"
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
-            [InlineKeyboardButton(b3, callback_data="stats_menu")]
-        ])
+        
+        # b1, b2, b3 hatası giderildi
+        b1_text = "Komut Menüsü" if lang == "tr" else "Command Menu"
+        b2_text = "Koruma Durumu" if lang == "tr" else "Protection Status"
+        b3_text = "Sistem Belleği" if lang == "tr" else "System Memory"
+        
+        b1 = make_button(b1_text, "cmd_menu", style="primary", emoji="🛠")
+        b2 = make_button(b2_text, "sec_menu", style="success", emoji="🛡")
+        b3 = make_button(b3_text, "stats_menu", style="danger", emoji="📊")
+        
+        kb_buttons = [
+            [b1, b2],
+            [b3]
+        ]
+        
         if user_id == OWNER_ID:
-            kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("👤 Hesap Ekle", callback_data="add_account")],
-                [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
-                [InlineKeyboardButton(b3, callback_data="stats_menu")]
-            ])
+            kb_buttons.insert(0, [make_button("Hesap Ekle", "add_account", style="success", emoji="👤")])
+            
+        kb = InlineKeyboardMarkup(kb_buttons)
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
 
     elif data == "add_account":
-        await start_add_account(update, context)
+        await query.message.edit_text(f"{EMOJI['user']} <b>Lütfen API ID girin:</b>", parse_mode="HTML")
+        context.user_data['add_account_state'] = 'api_id'
 
 # ============ POST INIT & MAIN ============
 async def post_init_setup(app):
@@ -1705,9 +1738,6 @@ def main():
     else: print("[VC] SESSION_STRING eksik. Admin panelinden hesap eklenmesi bekleniyor...", flush=True)
 
     app = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init_setup).build()
-
-    # ConversationHandler kaldırıldı. Hesap ekleme akışı doğrudan callback_handler içinde yönetiliyor.
-    # Bu sayede tüm butonlar callback_handler tarafından yakalanır.
     
     cmd_filter = filters.UpdateType.MESSAGE | filters.UpdateType.CHANNEL_POST
     commands = {
@@ -1723,12 +1753,9 @@ def main():
 
     app.add_handler(ChatMemberHandler(chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(callback_handler))
-    # Hesap ekleme akışı için mesaj handler'ları (state kontrolü fonksiyon içinde)
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_api_id))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_api_hash))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_phone))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_code))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_2fa))
+    
+    # Hesap Ekleme Handler'ı (Tek ve Birleşik)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & is_adding_account, handle_account_creation))
     
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE | filters.UpdateType.EDITED_CHANNEL_POST, edited_guard))
     app.add_handler(MessageHandler(filters.UpdateType.CHANNEL_POST & ~filters.COMMAND, channel_guard))
