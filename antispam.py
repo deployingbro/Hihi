@@ -37,7 +37,6 @@ from telegram.ext import (
     MessageHandler,
     CallbackQueryHandler,
     ChatMemberHandler,
-    ConversationHandler,
     ContextTypes,
     filters
 )
@@ -172,7 +171,6 @@ TATLIM_DENIED = [
 def denied_reply() -> str: return random.choice(TATLIM_DENIED)
 
 # ==================== PREMIUM EMOJİ YARDIMCISI ====================
-# Kullanıcının verdiği ID listesine göre eşleştirme yapıldı
 PREMIUM_EMOJIS = {
     "🛑": "6098337704682984714", "👋": "6026306335715365949", "🤕": "6325636152900453913",
     "❤": "5287446418909328171", "💙": "5285528007342058142", "💚": "5287724290408477329",
@@ -262,7 +260,6 @@ def pe(char: str) -> str:
         return f'<tg-emoji emoji-id="{eid}">{char}</tg-emoji>'
     return char
 
-# Metinlerde kullanmak için kısayollar
 EMOJI = {
     "shield": pe("🛡"), "crown": pe("👑"), "fire": pe("🔥"), "star": pe("⭐"),
     "check": pe("✅"), "cross": pe("❌"), "warning": pe("⚠️"), "lock": pe("🔒"),
@@ -341,13 +338,6 @@ EMOJI = {
     "black_circle": pe("⚫"), "repeat_one": pe("🔂"),
     "mute": pe("🔇"),
 }
-
-def pe_btn(char: str) -> str:
-    """Butonlar için özel emoji ID'sini döndürür.
-    Not: Butonlarda HTML (<tg-emoji>) çalışmaz. Sadece 'icon_custom_emoji_id' kullanılabilir.
-    Bu fonksiyon sadece metin döndürür, emoji ID'si ayrıca InlineKeyboardButton'a verilmelidir.
-    """
-    return char
 
 # ==================== GROQ API ====================
 _groq_state: Dict[str, Any] = {"down_until": 0.0, "last_error": None, "notified_at": 0.0}
@@ -712,7 +702,7 @@ async def _on_any_chat(bot, chat):
         if me.status in ("administrator", "creator"): await _save_identity_snapshot(bot, chat)
     except Exception: pass
 
-# ============ CHAT MEMBER UPDATE (HATA ÇÖZÜMÜ) ============
+# ============ CHAT MEMBER UPDATE ============
 async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     result = update.my_chat_member
     if not result:
@@ -738,30 +728,31 @@ async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE)
             db["identity_guard"].pop(str(chat.id), None)
             save_db(db)
 
-# ============ HESAP EKLEME (CONVERSATION) ============
-ADD_API_ID, ADD_API_HASH, ADD_PHONE, ADD_CODE, ADD_2FA = range(5)
-
+# ============ HESAP EKLEME (DOĞRUDAN CALLBACK İLE) ============
 async def start_add_account(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    if query.from_user.id != OWNER_ID: return ConversationHandler.END
+    if query.from_user.id != OWNER_ID: return
     await query.message.edit_text(f"{EMOJI['user']} Lütfen API ID girin:", parse_mode="HTML")
-    return ADD_API_ID
+    context.user_data['adding_account'] = 'api_id'
 
 async def get_api_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get('adding_account') != 'api_id': return
     try: context.user_data['api_id'] = int(update.message.text.strip())
     except ValueError:
         await update.message.reply_text(f"{EMOJI['cross']} Geçersiz API ID. Tekrar girin:", parse_mode="HTML")
-        return ADD_API_ID
+        return
     await update.message.reply_text(f"{EMOJI['link']} Lütfen API Hash girin:", parse_mode="HTML")
-    return ADD_API_HASH
+    context.user_data['adding_account'] = 'api_hash'
 
 async def get_api_hash(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get('adding_account') != 'api_hash': return
     context.user_data['api_hash'] = update.message.text.strip()
     await update.message.reply_text(f"{EMOJI['user']} Lütfen Telefon Numarasını girin (+905...):", parse_mode="HTML")
-    return ADD_PHONE
+    context.user_data['adding_account'] = 'phone'
 
 async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get('adding_account') != 'phone': return
     phone = update.message.text.strip()
     context.user_data['phone'] = phone
     client = Client(f"session_{phone}", api_id=context.user_data['api_id'], api_hash=context.user_data['api_hash'], in_memory=True)
@@ -771,24 +762,27 @@ async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data['phone_code_hash'] = sent_code.phone_code_hash
         context.user_data['client'] = client
         await update.message.reply_text(f"{EMOJI['speech']} Lütfen Telegram'dan gelen doğrulama kodunu girin:", parse_mode="HTML")
-        return ADD_CODE
+        context.user_data['adding_account'] = 'code'
     except Exception as e:
         await client.disconnect()
         await update.message.reply_text(f"{EMOJI['cross']} Kod gönderilemedi: {e}", parse_mode="HTML")
-        return ConversationHandler.END
+        context.user_data['adding_account'] = None
 
 async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get('adding_account') != 'code': return
     code = update.message.text.strip()
     client = context.user_data.get('client')
     try:
         await client.sign_in(context.user_data['phone'], context.user_data['phone_code_hash'], code)
     except SessionPasswordNeeded:
         await update.message.reply_text(f"{EMOJI['lock']} İki Adımlı Doğrulama (2FA) şifrenizi girin:", parse_mode="HTML")
-        return ADD_2FA
+        context.user_data['adding_account'] = '2fa'
+        return
     except Exception as e:
         await update.message.reply_text(f"{EMOJI['cross']} Giriş başarısız: {e}", parse_mode="HTML")
         await client.disconnect()
-        return ConversationHandler.END
+        context.user_data['adding_account'] = None
+        return
     
     session_string = await client.export_session_string()
     db = load_db()
@@ -796,6 +790,7 @@ async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
     save_db(db)
     await client.disconnect()
     await update.message.reply_text(f"{EMOJI['check']} Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.", parse_mode="HTML")
+    context.user_data['adding_account'] = None
     
     global app_pyro, calls
     if HAS_VC:
@@ -808,10 +803,9 @@ async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 print("[VC] Dinamik Pyrogram ve PyTgCalls başlatıldı.", flush=True)
         except Exception as e:
             print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
-            
-    return ConversationHandler.END
 
 async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get('adding_account') != '2fa': return
     password = update.message.text.strip()
     client = context.user_data.get('client')
     try:
@@ -822,6 +816,7 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
         save_db(db)
         await client.disconnect()
         await update.message.reply_text(f"{EMOJI['check']} Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.", parse_mode="HTML")
+        context.user_data['adding_account'] = None
         
         global app_pyro, calls
         if HAS_VC:
@@ -838,13 +833,7 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         await update.message.reply_text(f"{EMOJI['cross']} 2FA başarısız: {e}", parse_mode="HTML")
         await client.disconnect()
-    return ConversationHandler.END
-
-async def cancel_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    client = context.user_data.get('client')
-    if client: await client.disconnect()
-    await update.message.reply_text(f"{EMOJI['cross']} İptal edildi.", parse_mode="HTML")
-    return ConversationHandler.END
+        context.user_data['adding_account'] = None
 
 # ============ BAŞLANGIÇ ============
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -860,8 +849,8 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Butonlarda style parametresi kaldırıldı (hata önlemek için)
     kb = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton(f"{pe_btn('🇹🇷')} Türkçe", callback_data="lang_tr"),
-            InlineKeyboardButton(f"{pe_btn('🇬🇧')} English", callback_data="lang_en")
+            InlineKeyboardButton(f"🇹🇷 Türkçe", callback_data="lang_tr"),
+            InlineKeyboardButton(f"🇬🇧 English", callback_data="lang_en")
         ]
     ])
     await msg.reply_html(text, reply_markup=kb)
@@ -1615,7 +1604,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
                 f"{EMOJI['megaphone']} <code>/reklam</code>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home")]
+            [InlineKeyboardButton("🏠 Ana Menü", callback_data="home")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1633,7 +1622,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
                 f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home")]
+            [InlineKeyboardButton("🏠 Ana Menü", callback_data="home")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1646,7 +1635,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
                 f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home")]
+            [InlineKeyboardButton("🏠 Ana Menü", callback_data="home")]
         ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
@@ -1654,19 +1643,22 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "home":
         user = query.from_user
         text = f"{EMOJI['crown']} <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"{EMOJI['crown']} <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
-        b1, b2, b3 = f"{pe_btn('🛠')} Komut Menüsü", f"{pe_btn('🛡')} Koruma Durumu", f"{pe_btn('📊')} Sistem Belleği" if lang == "tr" else f"{pe_btn('🛠')} Command Menu", f"{pe_btn('🛡')} Protection Status", f"{pe_btn('📊')} System Memory"
+        b1, b2, b3 = "🛠 Komut Menüsü", "🛡 Koruma Durumu", "📊 Sistem Belleği" if lang == "tr" else "🛠 Command Menu", "🛡 Protection Status", "📊 System Memory"
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
             [InlineKeyboardButton(b3, callback_data="stats_menu")]
         ])
         if user_id == OWNER_ID:
             kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton(f"{pe_btn('👤')} Hesap Ekle", callback_data="add_account")],
+                [InlineKeyboardButton("👤 Hesap Ekle", callback_data="add_account")],
                 [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
                 [InlineKeyboardButton(b3, callback_data="stats_menu")]
             ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
+
+    elif data == "add_account":
+        await start_add_account(update, context)
 
 # ============ POST INIT & MAIN ============
 async def post_init_setup(app):
@@ -1710,19 +1702,9 @@ def main():
 
     app = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init_setup).build()
 
-    conv_handler = ConversationHandler(
-        entry_points=[CallbackQueryHandler(start_add_account, pattern="^add_account$")],
-        states={
-            ADD_API_ID: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_api_id)],
-            ADD_API_HASH: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_api_hash)],
-            ADD_PHONE: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_phone)],
-            ADD_CODE: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_code)],
-            ADD_2FA: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_2fa)],
-        },
-        fallbacks=[CommandHandler("cancel", cancel_add)]
-    )
-    app.add_handler(conv_handler)
-
+    # ConversationHandler kaldırıldı. Hesap ekleme akışı doğrudan callback_handler içinde yönetiliyor.
+    # Bu sayede tüm butonlar callback_handler tarafından yakalanır.
+    
     cmd_filter = filters.UpdateType.MESSAGE | filters.UpdateType.CHANNEL_POST
     commands = {
         "start": start_command, "help": help_command, "snapshot": snapshot_command, "lock": lock_command,
@@ -1737,6 +1719,13 @@ def main():
 
     app.add_handler(ChatMemberHandler(chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(callback_handler))
+    # Hesap ekleme akışı için mesaj handler'ları (state kontrolü fonksiyon içinde)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_api_id))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_api_hash))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_phone))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_code))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, get_2fa))
+    
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE | filters.UpdateType.EDITED_CHANNEL_POST, edited_guard))
     app.add_handler(MessageHandler(filters.UpdateType.CHANNEL_POST & ~filters.COMMAND, channel_guard))
     app.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND & ~filters.UpdateType.CHANNEL_POST & ~filters.UpdateType.EDITED_MESSAGE & ~filters.UpdateType.EDITED_CHANNEL_POST, security_middleware))
