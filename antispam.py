@@ -16,7 +16,7 @@ import requests
 import yt_dlp
 
 try:
-    import fitz  # PyMuPDF
+    import pymupdf as fitz  # Uyarıyı gidermek için pymupdf olarak import edildi
     HAS_PDF = True
 except ImportError:
     HAS_PDF = False
@@ -43,7 +43,7 @@ from telegram.ext import (
 
 try:
     from pyrogram import Client
-    from pyrogram.errors import SessionPasswordNeeded, PhoneCodeInvalid, PhoneCodeExpired
+    from pyrogram.errors import SessionPasswordNeeded
     from pytgcalls import PyTgCalls
     from pytgcalls.types import MediaStream
     HAS_VC = True
@@ -61,7 +61,7 @@ GROQ_TEXT_MODEL = "openai/gpt-oss-120b"
 GROQ_VISION_MODEL = "llama-3.2-90b-vision-preview" 
 USE_GROQ_TEXT = True
 
-# YouTube Çerezleri (Railway'de YOUTUBE_COOKIES değişkenine cookies.txt içeriğini yapıştırın)
+# YouTube Çerezleri
 YOUTUBE_COOKIES = os.getenv("YOUTUBE_COOKIES", "")
 
 API_ID = int(os.getenv("API_ID", "36061652"))
@@ -72,7 +72,7 @@ SESSION_STRING = os.getenv("SESSION_STRING", "")
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("ReportProtectionCore")
 
-# KALICI VERİ: Railway Volume mount path /app/data olmalıdır.
+# KALICI VERİ
 DB_DIR = os.getenv("DB_DIR", "/app/data" if os.path.exists("/app") else "vantorium_core_storage")
 os.makedirs(DB_DIR, exist_ok=True)
 DB_FILE = os.path.join(DB_DIR, "core.json")
@@ -553,8 +553,6 @@ async def get_api_hash(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
     phone = update.message.text.strip()
     context.user_data['phone'] = phone
-    
-    # Geçici bir Pyrogram istemcisi başlat
     client = Client(f"session_{phone}", api_id=context.user_data['api_id'], api_hash=context.user_data['api_hash'], in_memory=True)
     await client.connect()
     try:
@@ -581,13 +579,26 @@ async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await client.disconnect()
         return ConversationHandler.END
     
-    # Başarılı giriş
     session_string = await client.export_session_string()
     db = load_db()
     db["user_sessions"][str(update.effective_user.id)] = session_string
     save_db(db)
     await client.disconnect()
-    await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi!")
+    await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.")
+    
+    # Hesap eklendiğinde canlı sohbeti başlatmayı dene
+    global app_pyro, calls
+    if HAS_VC:
+        try:
+            if 'calls' not in globals() or not calls:
+                app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
+                calls = PyTgCalls(app_pyro)
+                await app_pyro.start()
+                await calls.start()
+                print("[VC] Dinamik Pyrogram ve PyTgCalls başlatıldı.", flush=True)
+        except Exception as e:
+            print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
+            
     return ConversationHandler.END
 
 async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -600,7 +611,20 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db["user_sessions"][str(update.effective_user.id)] = session_string
         save_db(db)
         await client.disconnect()
-        await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi!")
+        await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.")
+        
+        global app_pyro, calls
+        if HAS_VC:
+            try:
+                if 'calls' not in globals() or not calls:
+                    app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
+                    calls = PyTgCalls(app_pyro)
+                    await app_pyro.start()
+                    await calls.start()
+                    print("[VC] Dinamik Pyrogram ve PyTgCalls başlatıldı.", flush=True)
+            except Exception as e:
+                print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
+                
     except Exception as e:
         await update.message.reply_text(f"❌ 2FA başarısız: {e}")
         await client.disconnect()
@@ -920,11 +944,9 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     status = await msg.reply_html("🧹 <b>Gelişmiş temizlik başlatıldı (Pyrogram)...</b>")
     try:
         async with Client("temp_purge", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True) as app:
-            # Botu gruba ekle ve admin yap
             await app.add_chat_members(chat.id, context.bot.id)
             await app.promote_chat_member(chat.id, context.bot.id, can_manage_chat=True, can_delete_messages=True, can_restrict_members=True)
             
-            # Mesajları sil (örnek: son 1000 mesaj)
             deleted = 0
             async for message in app.get_chat_history(chat.id, limit=1000):
                 try:
@@ -932,7 +954,6 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     deleted += 1
                 except Exception: pass
             
-            # Botu gruptan çıkar
             await app.leave_chat(chat.id)
             
         await status.edit_text(f"✨ <b>Temizlik tamamlandı. Silinen: {deleted}</b>", parse_mode="HTML")
@@ -1085,7 +1106,7 @@ async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception: pass
     await stat.edit_text(f"✅ <b>Yayın iletildi. Hedef sayısı: <i>{sent}</i></b>", parse_mode="HTML")
 
-# ============ MÜZİK & CANLI SOHBET (YOUTUBE ÇÖZÜMÜ) ============
+# ============ MÜZİK & CANLI SOHBET ============
 def yt_sync(query: str, audio_only: bool = False):
     out = os.path.join(DB_DIR, f"tr_{int(time.time())}_%(id)s.%(ext)s")
     opts = {
@@ -1097,7 +1118,7 @@ def yt_sync(query: str, audio_only: bool = False):
         "outtmpl": out
     }
     if YOUTUBE_COOKIES:
-        opts["cookiefile"] = YOUTUBE_COOKIES # Çerezleri kullan
+        opts["cookiefile"] = YOUTUBE_COOKIES
     
     if audio_only:
         opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]
@@ -1139,9 +1160,21 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db = load_db()
         db["songs_cache"][title] = info.get("webpage_url", "")
         save_db(db)
-        if not HAS_VC or not SESSION_STRING:
-            await wait.edit_text("⚠ <b>Canlı sohbet özelliği kullanılamıyor (SESSION_STRING eksik).</b>", parse_mode="HTML")
+        
+        # Canlı sohbet için session kontrolü
+        session_string = db["user_sessions"].get(str(OWNER_ID))
+        if not session_string or not HAS_VC:
+            await wait.edit_text("⚠ <b>Canlı sohbet özelliği kullanılamıyor. Lütfen admin panelinden hesap ekleyin.</b>", parse_mode="HTML")
             return
+
+        # Eğer oturum daha önce başlatılmadıysa başlat
+        global app_pyro, calls
+        if 'calls' not in globals() or not calls:
+            app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
+            calls = PyTgCalls(app_pyro)
+            await app_pyro.start()
+            await calls.start()
+
         await calls.play(chat.id, MediaStream(stream_url))
         await wait.edit_text(f"🎥 <b>Canlı Sohbete Katılındı!</b>\n\n🎤 <b>Çalıyor:</b> <i>{title}</i>", parse_mode="HTML")
     except Exception as e:
@@ -1336,22 +1369,46 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
 
-# ============ MAIN ============
+# ============ POST INIT & MAIN ============
+async def post_init_setup(app):
+    try:
+        status = await asyncio.to_thread(groq_selftest)
+        print(f"[Groq] {status}", flush=True)
+    except Exception as e:
+        print(f"[Groq] test hatası: {e}", flush=True)
+    rights = ChatAdministratorRights(
+        is_anonymous=False, can_manage_chat=True, can_delete_messages=True,
+        can_manage_video_chats=True, can_restrict_members=True, can_promote_members=True,
+        can_change_info=True, can_invite_users=True, can_post_messages=True,
+        can_edit_messages=True, can_pin_messages=True, can_manage_topics=True,
+        can_post_stories=True, can_edit_stories=True, can_delete_stories=True
+    )
+    try:
+        await app.bot.set_my_default_administrator_rights(rights=rights, for_channels=False)
+        await app.bot.set_my_default_administrator_rights(rights=rights, for_channels=True)
+    except Exception:
+        pass
+    try:
+        await _bootstrap_identity_snapshots(app.bot)
+    except Exception as e:
+        logger.warning(f"Bootstrap identity snapshot hatası: {e}")
+
 def main():
     if not BOT_TOKEN:
         print("HATA: BOT_TOKEN boş.")
         sys.exit(1)
 
     global app_pyro, calls
+    # Eğer Railway'de SESSION_STRING env değişkeni girilmişse onu kullan, yoksa panelden eklenmesini bekle
     if HAS_VC and SESSION_STRING:
         try:
             app_pyro = Client("antispam_vc", api_id=API_ID, api_hash=API_HASH, session_string=SESSION_STRING, in_memory=True)
             calls = PyTgCalls(app_pyro)
             app_pyro.start()
             calls.start()
-            print("[VC] Pyrogram ve PyTgCalls başlatıldı.", flush=True)
+            print("[VC] Pyrogram ve PyTgCalls başlatıldı (Env Değişkeni).", flush=True)
         except Exception as e: print(f"[VC] Başlatma hatası: {e}", flush=True)
-    else: print("[VC] SESSION_STRING eksik veya PyTgCalls yüklü değil. Canlı sohbet devre dışı.", flush=True)
+    else: print("[VC] SESSION_STRING eksik. Admin panelinden hesap eklenmesi bekleniyor...", flush=True)
 
     app = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init_setup).build()
 
