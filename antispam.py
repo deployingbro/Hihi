@@ -161,9 +161,190 @@ def fast_bad_word(text: str) -> bool:
     return bool(_EXACT_RE.search(low) or _STEM_RE.search(low))
 
 NSFW_STICKER_EMOJIS = ["🔞"]
-TATLIM_DENIED = ["Hey tatlım? 😏 Sen mi? Tabii ki de hayır tatlım, olmaz. 🚫", "Ayyy tatlım 🍵 bu komut senin için değil. Olmaz, olmaz! 💅", "Hey tatlım? 🤭 Sen daha çok yenisin galiba. Bu işler admin işi tatlım, olmaz! 🚫", "Tatlım tatlım... 😌 Sen mi? Tabii ki de HAYIR tatlım, olmaaaaz. 🍵", "Oo tatlım sen mi? 💅 Yetkin yok güzelim, olmaz böyle şeyler. 🚫"]
+TATLIM_DENIED = [
+    "Hey tatlım? 😏 Sen mi? Tabii ki de hayır tatlım, olmaz. 🚫", 
+    "Ayyy tatlım 🍵 bu komut senin için değil. Olmaz, olmaz! 💅", 
+    "Hey tatlım? 🤭 Sen daha çok yenisin galiba. Bu işler admin işi tatlım, olmaz! 🚫", 
+    "Tatlım tatlım... 😌 Sen mi? Tabii ki de HAYIR tatlım, olmaaaaz. 🍵", 
+    "Oo tatlım sen mi? 💅 Yetkin yok güzelim, olmaz böyle şeyler. 🚫"
+]
 
 def denied_reply() -> str: return random.choice(TATLIM_DENIED)
+
+# ==================== PREMIUM EMOJİ YARDIMCISI ====================
+# Kullanıcının verdiği ID listesine göre eşleştirme yapıldı
+PREMIUM_EMOJIS = {
+    "🛑": "6098337704682984714", "👋": "6026306335715365949", "🤕": "6325636152900453913",
+    "❤": "5287446418909328171", "💙": "5285528007342058142", "💚": "5287724290408477329",
+    "💛": "5287501467505161665", "💜": "5287590605256418477", "🧡": "5287614480979618146",
+    "🖤": "5287447767529055897", "🤍": "5287767360340519834", "🤎": "5285242409196741959",
+    "💕": "5284987172175246592", "💖": "5287448931465194557", "💗": "5287503091002794719",
+    "💘": "5287249000737564644", "💔": "5285051678289063571", "💓": "5285273758163038115",
+    "💎": "5042050649248760772", "⭐": "4981032847738406684", "🦋": "5287474383441390368",
+    "☹": "5287450700991720181", "🍬": "5287389347383897591", "✅": "5039793437776282663",
+    "❌": "6224185666704511761", "🔥": "6221958163520819301", "⚡": "5042334757040423886",
+    "💳": "6192895915125116350", "💠": "6192532968913767492", "📝": "5444860552310457690",
+    "🌐": "6217776222584179897", "📊": "5042290883949495533", "📦": "5854908544712707500",
+    "📋": "5042050649248760772", "⏳": "5319190934510904031", "🚀": "6231283430873635587",
+    "💡": "5301275719681190738", "📈": "6244492465353529537", "🔢": "6235257207630338543",
+    "🔌": "5364052602357044385", "🆓": "6203750195130274981", "👑": "5039727497143387500",
+    "🔍": "6206139863394162614", "⏱": "5303243514782443814", "💥": "6120742083754988398",
+    "🆔": "6035239240625820254", "👤": "6102856637343600044", "📅": "6213192311363342410",
+    "🔄": "5041837837914211014", "🏦": "5303159080020372094", "🥰": "6120953460570460166",
+    "😱": "6120511091823874486", "🔷": "6150159998392472064", "🔑": "5454386656628991407",
+    "📆": "5454074580010295588", "👥": "5372926953978341366", "🥕": "5116599934203724812",
+    "🌳": "5305346287820895195", "🦉": "5123344136665039833", "🍑": "5258121851091043775",
+    "💪": "6269240200057065969", "🌝": "5404494035891023578", "📁": "6147910582285639579",
+    "ℹ": "5861792677208528033", "💀": "6122735807573789902", "📢": "5780405967527089720",
+    "💰": "5039789890133296083", "🔘": "5219901967916084166", "🔗": "5042101437237036298",
+    "👇": "6147439566107186310", "📌": "6147915796375935782", "💸": "6086742169157114816",
+    "🎉": "5039529134078821602", "🎁": "5039823300683891773", "🚫": "5039671744172917707",
+    "🛒": "6188026942629874549", "🔧": "4904936030232117798", "⛔": "5954107450138304985",
+    "🥲": "6120844364106174811", "☠": "6120897827859075223", "📸": "6231107453178611892",
+    "💬": "5447510826304959724", "😺": "5118590136149345664", "🌍": "5303440357428586778",
+    "🔹": "6120653847946858913", "📹": "6294056533978256325", "📡": "5256134032852278918",
+    "📍": "6235576525563895420", "🔐": "5350619413533958825", "🎯": "5350460637182993292",
+    "🤖": "5355051922862653659", "🤵": "5445174334031166029", "⏸": "5258113901106580375",
+    "▶": "6217462750101113987", "✉": "5444860552310457690", "🛰": "5447602197439218445",
+    "🩺": "5444931419270839381", "🎚": "6122690796316529045", "📐": "5444931419270839381",
+    "🏓": "5219943216781995020", "🔎": "5429571366384842791", "📭": "5444860552310457690",
+    "📩": "5444860552310457690", "🔻": "6255738287462288807", "🏛": "5303159080020372094",
+    "🏪": "5208573502046610594", "📖": "5444860552310457690", "🗂": "5447408120752013199",
+    "🔁": "5454245266305604993", "🧭": "6233326134499477163", "🤬": "6122742804075515400",
+    "🏏": "6120922936237887899", "🖐": "6120878569225719661", "😜": "6120564207684424205",
+    "🥵": "6120823267226817240", "🏵": "6120660174433685452", "❔": "6123195798571192930",
+    "🎂": "6120941035230072875", "🙋": "6217705961214185208", "💌": "6217662152547766453",
+    "😋": "6217417515505553046", "😓": "6215201222186504195", "🤨": "6217585788029243171",
+    "🌺": "6150216099255292006", "👛": "6152025410063306888", "©": "6149833649597453201",
+    "☕": "6089065106514123273", "😢": "6296341890371422476", "😄": "6217259795716509492",
+    "🗺": "6233101473350158283", "😊": "6217610733199299120", "😃": "6120586382600572861",
+    "🔺": "6255793039705377676", "➕": "6120625823285251747", "✖": "6232982631605077725",
+    "😀": "6298599647304746497", "🤠": "6298540449770506365", "🧐": "6122821423451869694",
+    "👩‍🚒": "6298452746538321740", "🇮🇳": "6186109523200053022", "😑": "6104827683735078900",
+    "😆": "6120822472657867538", "🕺": "6105135237753210602", "0⃣": "6217518129409429336",
+    "6⃣": "6221746649266391336", "🫶": "6298454498884978957", "💫": "6255705323588290387",
+    "😘": "6298321174510175872", "🍄": "6102848541330249485", "🧧": "6188124296653573591",
+    "😉": "6122949727009902469", "🎟": "6190651597144461028", "💴": "6192643001680923894",
+    "➿": "6192757110372044507", "🍼": "6122730271360946438", "😅": "6120952356763865136",
+    "🚩": "6122772353450513089", "🤪": "6123154893302664652", "🤣": "6120503378062610525",
+    "👹": "6120912366323372060", "😕": "6217489679546061357", "🫣": "6217448456449953075",
+    "🥸": "6120403485713240823", "⛈": "6122784297754562671", "🔡": "6120918546781311412",
+    "🐈‍⬛": "6122849095926157453", "👺": "6120915480174661950", "💊": "6120420098646741263",
+    "🤟": "6122706550256570631", "🤯": "6120428916214600679", "😩": "6120457606596138064",
+    "😐": "6120900718372066162", "📱": "6122883069117469256", "🥺": "6217351025116844106",
+    "🙁": "6123077085675130174", "😠": "6120624852622642650", "🔸": "6120950917949820631",
+    "✌": "6120576998097031526", "🔒": "5355051922862653659", "😮": "6217333213887467674",
+    "🕷": "6271789847262794913", "🃏": "6269504804402238187", "🥇": "6269283970068779695",
+    "🥈": "6269089377985500798", "🥉": "6269425154233734007", "👎": "6271521295842677109",
+    "🆗": "6271322417382037300", "⬅": "6123107313654960925", "⬆": "6296484719508852786",
+    "⬇": "6120575357419524440", "🤝": "6122854391620832944", "🗝": "6271515214168986339",
+    "🎛": "6271285755541197273", "🗑": "6269406359456846873", "💍": "6102555792064386359",
+    "🔛": "6271412787788910796", "☑": "6104973532234516855", "🪙": "6294131764625413083",
+    "🎄": "6294224574573712379", "🏆": "6296443771290653086", "4⃣": "5305255243104138538",
+    "5⃣": "5305288155438526869", "7⃣": "6220028211376425519", "9⃣": "6222084349659973777",
+    "8⃣": "6222219718439209089", "👌": "6296466637696537883", "📧": "6296223684281504620",
+    "📲": "6296511099197984944", "👾": "6294024630961184230", "💣": "6296470906894029416",
+    "👈": "6293831782634624024", "😡": "6123030506754805624", "🥹": "6298817866003122559",
+    "😍": "6086978121775456234", "😚": "6298298582982199311", "😥": "6298333093044422573",
+    "👽": "6298566954013689358", "🌚": "6123069097035959979", "😔": "6123205406413033871",
+    "👁": "6220029508456548253", "🐺": "6220014823963363136", "🐱": "6222091698349017452",
+    "🐹": "6219810752887262728", "🐋": "6219882697884436514", "😴": "6217653060102001095",
+    "😇": "6298292943690139437", "😭": "6122950087787155667", "🔵": "6256052494384760637",
+    "🟣": "5415990168693776118", "🩷": "6123125485661591081", "🔴": "5042042652019655612",
+    "🟡": "6152099532608901223", "⚪": "5415586905624420894", "⚫": "5418186099572874916",
+    "🔂": "5415764425212698514",
+}
+
+def pe(char: str) -> str:
+    """Verilen emoji karakterini premium emoji etiketine çevirir."""
+    eid = PREMIUM_EMOJIS.get(char)
+    if eid:
+        return f'<tg-emoji emoji-id="{eid}">{char}</tg-emoji>'
+    return char
+
+# Metinlerde kullanmak için kısayollar
+EMOJI = {
+    "shield": pe("🛡"), "crown": pe("👑"), "fire": pe("🔥"), "star": pe("⭐"),
+    "check": pe("✅"), "cross": pe("❌"), "warning": pe("⚠️"), "lock": pe("🔒"),
+    "music": pe("🎵"), "user": pe("👤"), "link": pe("🔗"), "trash": pe("🗑"),
+    "info": pe("ℹ"), "rocket": pe("🚀"), "bolt": pe("⚡"), "block": pe("🚫"),
+    "skull": pe("💀"), "heart": pe("❤"), "blue_heart": pe("💙"), "green_heart": pe("💚"),
+    "yellow_heart": pe("💛"), "purple_heart": pe("💜"), "orange_heart": pe("🧡"),
+    "black_heart": pe("🖤"), "white_heart": pe("🤍"), "brown_heart": pe("🤎"),
+    "sparkles": pe("💫"), "diamond": pe("💎"), "butterfly": pe("🦋"),
+    "lollipop": pe("🍬"), "card": pe("💳"), "diamond_shape": pe("💠"),
+    "memo": pe("📝"), "globe": pe("🌐"), "chart": pe("📊"), "box": pe("📦"),
+    "clipboard": pe("📋"), "hourglass": pe("⏳"), "bulb": pe("💡"),
+    "trend": pe("📈"), "numbers": pe("🔢"), "plug": pe("🔌"), "free": pe("🆓"),
+    "search": pe("🔍"), "stopwatch": pe("⏱"), "boom": pe("💥"), "id": pe("🆔"),
+    "calendar": pe("📅"), "refresh": pe("🔄"), "bank": pe("🏦"),
+    "smiling_hearts": pe("🥰"), "scream": pe("😱"), "small_diamond": pe("🔷"),
+    "key": pe("🔑"), "spiral_calendar": pe("📆"), "people": pe("👥"),
+    "carrot": pe("🥕"), "tree": pe("🌳"), "owl": pe("🦉"), "peach": pe("🍑"),
+    "muscle": pe("💪"), "moon_face": pe("🌝"), "folder": pe("📁"),
+    "skull_cross": pe("☠"), "megaphone": pe("📢"), "money": pe("💰"),
+    "radio_button": pe("🔘"), "point_down": pe("👇"), "pushpin": pe("📌"),
+    "money_wings": pe("💸"), "party": pe("🎉"), "gift": pe("🎁"),
+    "shopping_cart": pe("🛒"), "wrench": pe("🔧"), "no_entry": pe("⛔"),
+    "smile_tear": pe("🥲"), "camera_flash": pe("📸"), "speech": pe("💬"),
+    "cat_smile": pe("😺"), "earth": pe("🌍"), "small_blue_diamond": pe("🔹"),
+    "video_camera": pe("📹"), "satellite_antenna": pe("📡"), "round_pushpin": pe("📍"),
+    "locked_lock": pe("🔐"), "target": pe("🎯"), "robot": pe("🤖"),
+    "man_tuxedo": pe("🤵"), "pause": pe("⏸"), "play": pe("▶"),
+    "envelope": pe("✉"), "satellite": pe("🛰"), "stethoscope": pe("🩺"),
+    "level_slider": pe("🎚"), "triangular_ruler": pe("📐"), "ping_pong": pe("🏓"),
+    "mag_right": pe("🔎"), "mailbox": pe("📭"), "envelope_down": pe("📩"),
+    "small_red_triangle_down": pe("🔻"), "classical_building": pe("🏛"),
+    "convenience_store": pe("🏪"), "book": pe("📖"), "card_index_dividers": pe("🗂"),
+    "repeat": pe("🔁"), "compass": pe("🧭"), "face_with_symbols": pe("🤬"),
+    "handball": pe("🏏"), "raised_hand": pe("🖐"), "stuck_out_tongue_winking_eye": pe("😜"),
+    "hot_face": pe("🥵"), "rosette": pe("🏵"), "question": pe("❔"),
+    "birthday": pe("🎂"), "raising_hand": pe("🙋"), "love_letter": pe("💌"),
+    "yum": pe("😋"), "sweat": pe("😓"), "raised_eyebrow": pe("🤨"),
+    "hibiscus": pe("🌺"), "purse": pe("👛"), "copyright": pe("©"),
+    "coffee": pe("☕"), "cry": pe("😢"), "smile": pe("😄"),
+    "world_map": pe("🗺"), "blush": pe("😊"), "grinning": pe("😃"),
+    "small_red_triangle": pe("🔺"), "heavy_plus_sign": pe("➕"),
+    "heavy_multiplication_x": pe("✖"), "grinning_face": pe("😀"),
+    "cowboy": pe("🤠"), "monocle": pe("🧐"), "female_firefighter": pe("👩‍🚒"),
+    "india": pe("🇮🇳"), "expressionless": pe("😑"), "laughing": pe("😆"),
+    "man_dancing": pe("🕺"), "zero": pe("0⃣"), "six": pe("6⃣"),
+    "heart_hands": pe("🫶"), "dizzy": pe("💫"), "kissing_heart": pe("😘"),
+    "mushroom": pe("🍄"), "red_envelope": pe("🧧"), "wink": pe("😉"),
+    "tickets": pe("🎟"), "yen": pe("💴"), "loop": pe("➿"),
+    "baby_bottle": pe("🍼"), "sweat_smile": pe("😅"), "triangular_flag": pe("🚩"),
+    "zany": pe("🤪"), "rofl": pe("🤣"), "ogre": pe("👹"),
+    "confused": pe("😕"), "peek": pe("🫣"), "disguised": pe("🥸"),
+    "storm": pe("⛈"), "abc": pe("🔡"), "black_cat": pe("🐈‍⬛"),
+    "goblin": pe("👺"), "pill": pe("💊"), "metal": pe("🤟"),
+    "exploding_head": pe("🤯"), "tired_face": pe("😩"), "neutral": pe("😐"),
+    "mobile": pe("📱"), "pleading": pe("🥺"), "frowning": pe("🙁"),
+    "angry": pe("😠"), "small_orange_diamond": pe("🔸"), "v": pe("✌"),
+    "open_mouth": pe("😮"), "spider": pe("🕷"), "joker": pe("🃏"),
+    "first": pe("🥇"), "second": pe("🥈"), "third": pe("🥉"),
+    "thumbsdown": pe("👎"), "ok": pe("🆗"), "left_arrow": pe("⬅"),
+    "up_arrow": pe("⬆"), "down_arrow": pe("⬇"), "handshake": pe("🤝"),
+    "old_key": pe("🗝"), "control_knobs": pe("🎛"), "wastebasket": pe("🗑"),
+    "ring": pe("💍"), "on": pe("🔛"), "ballot_box": pe("☑"),
+    "coin": pe("🪙"), "christmas_tree": pe("🎄"), "trophy": pe("🏆"),
+    "four": pe("4⃣"), "five": pe("5⃣"), "seven": pe("7⃣"),
+    "nine": pe("9⃣"), "eight": pe("8⃣"), "ok_hand": pe("👌"),
+    "email": pe("📧"), "mobile_phone": pe("📲"), "space_invader": pe("👾"),
+    "bomb": pe("💣"), "backhand_index": pe("👈"), "rage": pe("😡"),
+    "held_tears": pe("🥹"), "heart_eyes": pe("😍"), "kissing_closed_eyes": pe("😚"),
+    "sad_relieved": pe("😥"), "alien": pe("👽"), "new_moon_face": pe("🌚"),
+    "pensive": pe("😔"), "eye": pe("👁"), "wolf": pe("🐺"),
+    "cat": pe("🐱"), "hamster": pe("🐹"), "whale": pe("🐋"),
+    "sleeping": pe("😴"), "innocent": pe("😇"), "sob": pe("😭"),
+    "blue_circle": pe("🔵"), "purple_circle": pe("🟣"), "pink_circle": pe("🩷"),
+    "red_circle": pe("🔴"), "yellow_circle": pe("🟡"), "white_circle": pe("⚪"),
+    "black_circle": pe("⚫"), "repeat_one": pe("🔂"),
+}
+
+def pe_btn(char: str) -> str:
+    """Buton içi premium emoji (Telegram butonlarda HTML kabul etmediği için fallback emoji döner, 
+    ancak Bot API 7.4+ ile butonlarda sadece text desteklenir. Burada emoji metni döneriz.)"""
+    return char
 
 # ==================== GROQ API ====================
 _groq_state: Dict[str, Any] = {"down_until": 0.0, "last_error": None, "notified_at": 0.0}
@@ -311,7 +492,7 @@ async def _notify_owner_groq(message):
     if time.time() - _groq_state["notified_at"] < 600: return
     _groq_state["notified_at"] = time.time()
     try:
-        await message.get_bot().send_message(OWNER_ID, "⚠️ Groq API çalışmıyor, bu medya kontrol edilemedi.\n" f"Son hata: {str(_groq_state['last_error'])[:300]}")
+        await message.get_bot().send_message(OWNER_ID, f"{EMOJI['warning']} Groq API çalışmıyor, bu medya kontrol edilemedi.\n" f"Son hata: {str(_groq_state['last_error'])[:300]}")
     except Exception: pass
 
 async def _analyze(images: List[bytes], message, file_unique_id: str = None) -> bool:
@@ -483,9 +664,9 @@ async def _restore_identity(bot, chat_id: int):
             cur_title = cur.title or cur.full_name or ""
             if cur_title != target_title:
                 await bot.set_chat_title(chat_id, target_title)
-                msg_text = f"⚠️ <b>Dikkat! Az önce isim değişti ve anında eskiye tekrar döndürüldü, lütfen dikkat edin.</b>\n\n🔄 Değişen: <i>{cur_title}</i>\n✅ Geri yüklenen: <i>{target_title}</i>"
+                msg_text = f"{EMOJI['warning']} <b>Dikkat! Az önce isim değişti ve anında eskiye tekrar döndürüldü, lütfen dikkat edin.</b>\n\n🔄 Değişen: <i>{cur_title}</i>\n{EMOJI['check']} Geri yüklenen: <i>{target_title}</i>"
                 await _broadcast_to_admins(bot, chat_id, msg_text)
-                try: await bot.send_message(OWNER_ID, f"⚠️ İsim değişikliği engellendi ({chat_id}).\nEski: <i>{cur_title}</i>\nYeni: <i>{target_title}</i>", parse_mode="HTML")
+                try: await bot.send_message(OWNER_ID, f"{EMOJI['warning']} İsim değişikliği engellendi ({chat_id}).\nEski: <i>{cur_title}</i>\nYeni: <i>{target_title}</i>", parse_mode="HTML")
                 except Exception: pass
         except Exception as e: logger.warning(f"[identity_guard] İsim geri yüklenemedi ({chat_id}): {e}")
     target_photo_id = entry.get("photo_id")
@@ -500,9 +681,9 @@ async def _restore_identity(bot, chat_id: int):
                 file_bytes = bytes(await f.download_as_bytearray())
                 buf = BytesIO(file_bytes)
                 await bot.set_chat_photo(chat_id, photo=InputFile(buf, filename="photo.jpg"))
-                msg_text = f"⚠️ <b>Dikkat! Az önce profil fotoğrafı değişti ve anında eskiye tekrar döndürüldü, lütfen dikkat edin.</b>"
+                msg_text = f"{EMOJI['warning']} <b>Dikkat! Az önce profil fotoğrafı değişti ve anında eskiye tekrar döndürüldü, lütfen dikkat edin.</b>"
                 await _broadcast_to_admins(bot, chat_id, msg_text)
-                try: await bot.send_message(OWNER_ID, f"⚠️ Profil fotoğrafı değişikliği engellendi ({chat_id}).", parse_mode="HTML")
+                try: await bot.send_message(OWNER_ID, f"{EMOJI['warning']} Profil fotoğrafı değişikliği engellendi ({chat_id}).", parse_mode="HTML")
                 except Exception: pass
         except Exception as e: logger.warning(f"[identity_guard] Fotoğraf geri yüklenemedi ({chat_id}): {e}")
 
@@ -538,24 +719,21 @@ async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE)
     chat = update.effective_chat
     
     if new_status in ("administrator", "creator") and old_status not in ("administrator", "creator"):
-        # Bot gruba admin olarak eklendiğinde kimlik snapshot'ı al
         if chat:
             await _save_identity_snapshot(context.bot, chat)
             try:
                 await context.bot.send_message(
                     chat.id, 
-                    "🛡️ <b>Report Protection aktif!</b>\n\nBu grupta koruma kalkanı devreye alındı. İyi sohbetler!", 
+                    f"{EMOJI['shield']} <b>Report Protection aktif!</b>\n\nBu grupta koruma kalkanı devreye alındı. İyi sohbetler!", 
                     parse_mode="HTML"
                 )
             except Exception:
                 pass
     elif new_status in ("left", "kicked"):
-        # Bot gruptan atıldığında snapshot'ı temizle
         db = load_db()
         if chat and str(chat.id) in db.get("identity_guard", {}):
             db["identity_guard"].pop(str(chat.id), None)
             save_db(db)
-# =========================================================
 
 # ============ HESAP EKLEME (CONVERSATION) ============
 ADD_API_ID, ADD_API_HASH, ADD_PHONE, ADD_CODE, ADD_2FA = range(5)
@@ -564,20 +742,20 @@ async def start_add_account(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     if query.from_user.id != OWNER_ID: return ConversationHandler.END
-    await query.message.edit_text("📱 Lütfen API ID girin:")
+    await query.message.edit_text(f"{EMOJI['user']} Lütfen API ID girin:", parse_mode="HTML")
     return ADD_API_ID
 
 async def get_api_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try: context.user_data['api_id'] = int(update.message.text.strip())
     except ValueError:
-        await update.message.reply_text("❌ Geçersiz API ID. Tekrar girin:")
+        await update.message.reply_text(f"{EMOJI['cross']} Geçersiz API ID. Tekrar girin:", parse_mode="HTML")
         return ADD_API_ID
-    await update.message.reply_text("🔑 Lütfen API Hash girin:")
+    await update.message.reply_text(f"{EMOJI['link']} Lütfen API Hash girin:", parse_mode="HTML")
     return ADD_API_HASH
 
 async def get_api_hash(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data['api_hash'] = update.message.text.strip()
-    await update.message.reply_text("📞 Lütfen Telefon Numarasını girin (+905...):")
+    await update.message.reply_text(f"{EMOJI['user']} Lütfen Telefon Numarasını girin (+905...):", parse_mode="HTML")
     return ADD_PHONE
 
 async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -589,11 +767,11 @@ async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
         sent_code = await client.send_code(phone)
         context.user_data['phone_code_hash'] = sent_code.phone_code_hash
         context.user_data['client'] = client
-        await update.message.reply_text("💬 Lütfen Telegram'dan gelen doğrulama kodunu girin:")
+        await update.message.reply_text(f"{EMOJI['speech']} Lütfen Telegram'dan gelen doğrulama kodunu girin:", parse_mode="HTML")
         return ADD_CODE
     except Exception as e:
         await client.disconnect()
-        await update.message.reply_text(f"❌ Kod gönderilemedi: {e}")
+        await update.message.reply_text(f"{EMOJI['cross']} Kod gönderilemedi: {e}", parse_mode="HTML")
         return ConversationHandler.END
 
 async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -602,10 +780,10 @@ async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         await client.sign_in(context.user_data['phone'], context.user_data['phone_code_hash'], code)
     except SessionPasswordNeeded:
-        await update.message.reply_text("🔒 İki Adımlı Doğrulama (2FA) şifrenizi girin:")
+        await update.message.reply_text(f"{EMOJI['lock']} İki Adımlı Doğrulama (2FA) şifrenizi girin:", parse_mode="HTML")
         return ADD_2FA
     except Exception as e:
-        await update.message.reply_text(f"❌ Giriş başarısız: {e}")
+        await update.message.reply_text(f"{EMOJI['cross']} Giriş başarısız: {e}", parse_mode="HTML")
         await client.disconnect()
         return ConversationHandler.END
     
@@ -614,7 +792,7 @@ async def get_code(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db["user_sessions"][str(update.effective_user.id)] = session_string
     save_db(db)
     await client.disconnect()
-    await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.")
+    await update.message.reply_text(f"{EMOJI['check']} Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.", parse_mode="HTML")
     
     global app_pyro, calls
     if HAS_VC:
@@ -640,7 +818,7 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db["user_sessions"][str(update.effective_user.id)] = session_string
         save_db(db)
         await client.disconnect()
-        await update.message.reply_text("✅ Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.")
+        await update.message.reply_text(f"{EMOJI['check']} Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.", parse_mode="HTML")
         
         global app_pyro, calls
         if HAS_VC:
@@ -655,14 +833,14 @@ async def get_2fa(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 print(f"[VC] Dinamik başlatma hatası: {e}", flush=True)
                 
     except Exception as e:
-        await update.message.reply_text(f"❌ 2FA başarısız: {e}")
+        await update.message.reply_text(f"{EMOJI['cross']} 2FA başarısız: {e}", parse_mode="HTML")
         await client.disconnect()
     return ConversationHandler.END
 
 async def cancel_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
     client = context.user_data.get('client')
     if client: await client.disconnect()
-    await update.message.reply_text("İptal edildi.")
+    await update.message.reply_text(f"{EMOJI['cross']} İptal edildi.", parse_mode="HTML")
     return ConversationHandler.END
 
 # ============ BAŞLANGIÇ ============
@@ -671,21 +849,60 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     user = update.effective_user
     if chat.type != "private":
-        try: await msg.reply_html(f"👑 <b>REPORT PROTECTION aktif.</b>\n<i>Komutlar için /help yazın. Menü sadece DM'de açılır.</i>")
+        try: await msg.reply_html(f"{EMOJI['crown']} <b>REPORT PROTECTION aktif.</b>\n<i>Komutlar için /help yazın. Menü sadece DM'de açılır.</i>")
         except Exception: pass
         return
     asyncio.create_task(cache_user(user))
-    text = f"🌐 <b>REPORT PROTECTION</b>\n\n<i>Lütfen dil seçin / Please select your language:</i>"
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("Türkçe", callback_data="lang_tr"), InlineKeyboardButton("English", callback_data="lang_en")]])
+    text = f"{EMOJI['globe']} <b>REPORT PROTECTION</b>\n\n<i>Lütfen dil seçin / Please select your language:</i>"
+    kb = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(f"{pe_btn('🇹🇷')} Türkçe", callback_data="lang_tr", style="primary"),
+            InlineKeyboardButton(f"{pe_btn('🇬🇧')} English", callback_data="lang_en", style="success")
+        ]
+    ])
     await msg.reply_html(text, reply_markup=kb)
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     lang = get_user_lang(uid_of(update))
     if lang == "tr":
-        text = (f"📖 <b>Komutlar</b>\n\n🔒 <code>/lock text</code> — Metin kilidi\n🔓 <code>/unlock text</code> — Metin kilidini aç\n💬 <code>/filter (kelime) (cevap)</code> — Filtre ekle\n🗑 <code>/stop (kelime)</code> — Filtre sil\n📃 <code>/filters</code> — Filtre listesi\n🛑 <code>/ban</code> <code>/unban</code>\n🔇 <code>/mute</code> <code>/unmute</code>\n👤 <code>/info</code>\n🧹 <code>/temizle</code> — Tüm mesajları sil\n🎥 <code>/oynat</code> <code>/oynatver</code>\n🚨 <code>/report (mesaj)</code>\n🖼 <code>/blockmedia</code> — Medya yasakla\n🚫 <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n🔗 <code>/blocklink</code>\n🛡 <code>/nsfw</code>\n🛡 <code>/snapshot</code> — Kimlik snapshot'ını yenile\n⚡ <code>/unmessageediting</code>")
+        text = (f"{EMOJI['info']} <b>Komutlar</b>\n\n"
+                f"{EMOJI['lock']} <code>/lock text</code> — Metin kilidi\n"
+                f"{EMOJI['key']} <code>/unlock text</code> — Metin kilidini aç\n"
+                f"{EMOJI['speech']} <code>/filter (kelime) (cevap)</code> — Filtre ekle\n"
+                f"{EMOJI['trash']} <code>/stop (kelime)</code> — Filtre sil\n"
+                f"{EMOJI['clipboard']} <code>/filters</code> — Filtre listesi\n"
+                f"{EMOJI['block']} <code>/ban</code> <code>/unban</code>\n"
+                f"{EMOJI['mute']} <code>/mute</code> <code>/unmute</code>\n"
+                f"{EMOJI['user']} <code>/info</code>\n"
+                f"{EMOJI['trash']} <code>/temizle</code> — Tüm mesajları sil\n"
+                f"{EMOJI['music']} <code>/oynat</code> <code>/oynatver</code>\n"
+                f"{EMOJI['scream']} <code>/report (mesaj)</code>\n"
+                f"{EMOJI['camera_flash']} <code>/blockmedia</code> — Medya yasakla\n"
+                f"{EMOJI['block']} <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n"
+                f"{EMOJI['link']} <code>/blocklink</code>\n"
+                f"{EMOJI['shield']} <code>/nsfw</code>\n"
+                f"{EMOJI['shield']} <code>/snapshot</code> — Kimlik snapshot'ını yenile\n"
+                f"{EMOJI['bolt']} <code>/unmessageediting</code>")
     else:
-        text = (f"📖 <b>Commands</b>\n\n🔒 <code>/lock text</code>\n🔓 <code>/unlock text</code>\n💬 <code>/filter (word) (reply)</code>\n🗑 <code>/stop (word)</code>\n📃 <code>/filters</code>\n🛑 <code>/ban</code> <code>/unban</code>\n🔇 <code>/mute</code> <code>/unmute</code>\n👤 <code>/info</code>\n🧹 <code>/temizle</code> — Delete all messages\n🎥 <code>/oynat</code> <code>/oynatver</code>\n🚨 <code>/report (message)</code>\n🖼 <code>/blockmedia</code> — Block media\n🚫 <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n🔗 <code>/blocklink</code>\n🛡 <code>/nsfw</code>\n🛡 <code>/snapshot</code> — Reset identity snapshot\n⚡ <code>/unmessageediting</code>")
+        text = (f"{EMOJI['info']} <b>Commands</b>\n\n"
+                f"{EMOJI['lock']} <code>/lock text</code>\n"
+                f"{EMOJI['key']} <code>/unlock text</code>\n"
+                f"{EMOJI['speech']} <code>/filter (word) (reply)</code>\n"
+                f"{EMOJI['trash']} <code>/stop (word)</code>\n"
+                f"{EMOJI['clipboard']} <code>/filters</code>\n"
+                f"{EMOJI['block']} <code>/ban</code> <code>/unban</code>\n"
+                f"{EMOJI['mute']} <code>/mute</code> <code>/unmute</code>\n"
+                f"{EMOJI['user']} <code>/info</code>\n"
+                f"{EMOJI['trash']} <code>/temizle</code> — Delete all messages\n"
+                f"{EMOJI['music']} <code>/oynat</code> <code>/oynatver</code>\n"
+                f"{EMOJI['scream']} <code>/report (message)</code>\n"
+                f"{EMOJI['camera_flash']} <code>/blockmedia</code> — Block media\n"
+                f"{EMOJI['block']} <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n"
+                f"{EMOJI['link']} <code>/blocklink</code>\n"
+                f"{EMOJI['shield']} <code>/nsfw</code>\n"
+                f"{EMOJI['shield']} <code>/snapshot</code> — Reset identity snapshot\n"
+                f"{EMOJI['bolt']} <code>/unmessageediting</code>")
     try: await msg.reply_html(text)
     except Exception: pass
 
@@ -695,7 +912,7 @@ async def snapshot_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "private":
-        await msg.reply_html("⚠ <b>Sadece grup/kanalda çalışır.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Sadece grup/kanalda çalışır.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
@@ -707,10 +924,10 @@ async def snapshot_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     save_db(db)
     ok = await _save_identity_snapshot(context.bot, chat, force=True)
     if not ok:
-        await msg.reply_html("❌ <b>Snapshot alınamadı. Bot admin mi?</b>")
+        await msg.reply_html(f"{EMOJI['cross']} <b>Snapshot alınamadı. Bot admin mi?</b>")
         return
     fresh = load_db().get("identity_guard", {}).get(str(chat.id), {})
-    await msg.reply_html(f"✅ <b>Snapshot yenilendi.</b>\n📌 <i>{fresh.get('title', '')}</i>\n📸 <i>{'Fotoğraf: VAR' if fresh.get('photo_id') else 'Fotoğraf: YOK'}</i>")
+    await msg.reply_html(f"{EMOJI['check']} <b>Snapshot yenilendi.</b>\n📌 <i>{fresh.get('title', '')}</i>\n📸 <i>{'Fotoğraf: VAR' if fresh.get('photo_id') else 'Fotoğraf: YOK'}</i>")
 
 # ============ LOCK / UNLOCK ============
 async def lock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -718,13 +935,13 @@ async def lock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type in ("private", "channel"):
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if not context.args:
-        await msg.reply_html("⚠ <b>Kullanım:</b> <code>/lock text</code>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/lock text</code>")
         return
     target = context.args[0].lower().strip()
     db = load_db()
@@ -736,30 +953,30 @@ async def lock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             locks[chat_id] = True
             db["text_locks"] = locks
             save_db(db)
-            await msg.reply_html("🔒 <b>Metin kilidi AKTİF!</b>")
-        except Exception as e: await msg.reply_html(f"❌ <b>Hata:</b> <i>{e}</i>")
+            await msg.reply_html(f"{EMOJI['lock']} <b>Metin kilidi AKTİF!</b>")
+        except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Hata:</b> <i>{e}</i>")
     elif target == "all":
         try:
             await chat.set_permissions(ChatPermissions(can_send_messages=False, can_send_audios=False, can_send_documents=False, can_send_photos=False, can_send_videos=False, can_send_video_notes=False, can_send_voice_notes=False, can_send_polls=False, can_send_other_messages=False, can_add_web_page_previews=False))
             locks[chat_id] = True
             db["text_locks"] = locks
             save_db(db)
-            await msg.reply_html("🔒 <b>Her şey kilitlendi!</b>")
-        except Exception as e: await msg.reply_html(f"❌ <b>Hata:</b> <i>{e}</i>")
-    else: await msg.reply_html("⚠ <b>Geçersiz hedef.</b>")
+            await msg.reply_html(f"{EMOJI['lock']} <b>Her şey kilitlendi!</b>")
+        except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Hata:</b> <i>{e}</i>")
+    else: await msg.reply_html(f"{EMOJI['warning']} <b>Geçersiz hedef.</b>")
 
 async def unlock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type in ("private", "channel"):
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if not context.args:
-        await msg.reply_html("⚠ <b>Kullanım:</b> <code>/unlock text</code>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/unlock text</code>")
         return
     target = context.args[0].lower().strip()
     db = load_db()
@@ -771,9 +988,9 @@ async def unlock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             locks.pop(chat_id, None)
             db["text_locks"] = locks
             save_db(db)
-            await msg.reply_html("🔓 <b>Kilit açıldı!</b>")
-        except Exception as e: await msg.reply_html(f"❌ <b>Hata:</b> <i>{e}</i>")
-    else: await msg.reply_html("⚠ <b>Geçersiz hedef.</b>")
+            await msg.reply_html(f"{EMOJI['key']} <b>Kilit açıldı!</b>")
+        except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Hata:</b> <i>{e}</i>")
+    else: await msg.reply_html(f"{EMOJI['warning']} <b>Geçersiz hedef.</b>")
 
 # ============ FİLTRE ============
 async def filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -781,18 +998,18 @@ async def filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "private":
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if len(context.args) < 2:
-        await msg.reply_html("⚠ <b>Kullanım:</b> <code>/filter (kelime) (cevap)</code>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/filter (kelime) (cevap)</code>")
         return
     trigger = context.args[0].lower().strip()
     reply_text = " ".join(context.args[1:]).strip()
     if not trigger or not reply_text:
-        await msg.reply_html("⚠ <b>Kelime ve cevap boş olamaz.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kelime ve cevap boş olamaz.</b>")
         return
     db = load_db()
     filters_db = db.get("filters", {})
@@ -801,20 +1018,20 @@ async def filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     filters_db[chat_id][trigger] = reply_text
     db["filters"] = filters_db
     save_db(db)
-    await msg.reply_html(f"💬 <b>Filtre eklendi:</b> <code>{trigger}</code>")
+    await msg.reply_html(f"{EMOJI['speech']} <b>Filtre eklendi:</b> <code>{trigger}</code>")
 
 async def stop_filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "private":
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if not context.args:
-        await msg.reply_html("⚠ <b>Kullanım:</b> <code>/stop (kelime)</code>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/stop (kelime)</code>")
         return
     trigger = " ".join(context.args).lower().strip()
     db = load_db()
@@ -825,8 +1042,8 @@ async def stop_filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         del chat_filters[trigger]
         db["filters"] = filters_db
         save_db(db)
-        await msg.reply_html(f"✅ <b>Filtre silindi:</b> <code>{trigger}</code>")
-    else: await msg.reply_html(f"⚠ <b>Böyle bir filtre yok:</b> <code>{trigger}</code>")
+        await msg.reply_html(f"{EMOJI['check']} <b>Filtre silindi:</b> <code>{trigger}</code>")
+    else: await msg.reply_html(f"{EMOJI['warning']} <b>Böyle bir filtre yok:</b> <code>{trigger}</code>")
 
 async def filters_list_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -835,10 +1052,10 @@ async def filters_list_command(update: Update, context: ContextTypes.DEFAULT_TYP
     chat_id = str(chat.id)
     chat_filters = db.get("filters", {}).get(chat_id, {})
     if not chat_filters:
-        await msg.reply_html("📃 <b>Henüz filtre yok.</b>")
+        await msg.reply_html(f"{EMOJI['clipboard']} <b>Henüz filtre yok.</b>")
         return
     lines = [f"🔸 <code>{k}</code> → <i>{v}</i>" for k, v in chat_filters.items()]
-    await msg.reply_html("📃 <b>Filtre Listesi</b>\n\n" + "\n".join(lines))
+    await msg.reply_html(f"{EMOJI['clipboard']} <b>Filtre Listesi</b>\n\n" + "\n".join(lines))
 
 # ============ BAN / UNBAN / MUTE / UNMUTE ============
 async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -846,35 +1063,35 @@ async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "private":
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     tid, rem = await resolve_target(msg, context.args, context)
     if not tid:
-        await msg.reply_html("⚠ <b>Kullanıcı bulunamadı.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanıcı bulunamadı.</b>")
         return
     d_str = rem[0] if rem else None
     try:
         if d_str:
             delta = parse_duration(d_str)
             if not delta:
-                await msg.reply_html("⚠ <b>Geçersiz süre.</b>")
+                await msg.reply_html(f"{EMOJI['warning']} <b>Geçersiz süre.</b>")
                 return
             await context.bot.ban_chat_member(chat.id, tid, until_date=now_utc() + delta)
-            await msg.reply_html(f"🛑 <b>Kullanıcı {d_str} süreyle banlandı!</b>")
+            await msg.reply_html(f"{EMOJI['block']} <b>Kullanıcı {d_str} süreyle banlandı!</b>")
         else:
             await context.bot.ban_chat_member(chat.id, tid)
-            await msg.reply_html("🛑 <b>Kullanıcı kalıcı olarak banlandı!</b>")
-    except Exception as e: await msg.reply_html(f"❌ <b>Error:</b> <i>{e}</i>")
+            await msg.reply_html(f"{EMOJI['block']} <b>Kullanıcı kalıcı olarak banlandı!</b>")
+    except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Error:</b> <i>{e}</i>")
 
 async def unban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "private":
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
@@ -883,23 +1100,23 @@ async def unban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if tid:
         try:
             await chat.unban_member(tid, only_if_banned=True)
-            await msg.reply_html("✅ <b>Kullanıcının banı kaldırıldı!</b>")
-        except Exception as e: await msg.reply_html(f"❌ <b>Error:</b> <i>{e}</i>")
-    else: await msg.reply_html("⚠ <b>Kullanıcı bulunamadı.</b>")
+            await msg.reply_html(f"{EMOJI['check']} <b>Kullanıcının banı kaldırıldı!</b>")
+        except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Error:</b> <i>{e}</i>")
+    else: await msg.reply_html(f"{EMOJI['warning']} <b>Kullanıcı bulunamadı.</b>")
 
 async def mute_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type in ("private", "channel"):
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     tid, rem = await resolve_target(msg, context.args, context)
     if not tid:
-        await msg.reply_html("⚠ <b>Hedef belirtilmedi.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Hedef belirtilmedi.</b>")
         return
     d_str = rem[0] if rem else None
     perms = ChatPermissions(can_send_messages=False, can_send_audios=False, can_send_documents=False, can_send_photos=False, can_send_videos=False, can_send_video_notes=False, can_send_voice_notes=False, can_send_polls=False, can_send_other_messages=False)
@@ -907,21 +1124,21 @@ async def mute_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if d_str:
             delta = parse_duration(d_str)
             if not delta:
-                await msg.reply_html("⚠ <b>Geçersiz süre.</b>")
+                await msg.reply_html(f"{EMOJI['warning']} <b>Geçersiz süre.</b>")
                 return
             await chat.restrict_member(tid, permissions=perms, until_date=now_utc() + delta)
-            await msg.reply_html(f"🔇 <b>Kullanıcı {d_str} süreyle susturuldu!</b>")
+            await msg.reply_html(f"{EMOJI['mute']} <b>Kullanıcı {d_str} süreyle susturuldu!</b>")
         else:
             await chat.restrict_member(tid, permissions=perms)
-            await msg.reply_html("🔇 <b>Kullanıcı kalıcı olarak susturuldu!</b>")
-    except Exception as e: await msg.reply_html(f"❌ <b>Error:</b> <i>{e}</i>")
+            await msg.reply_html(f"{EMOJI['mute']} <b>Kullanıcı kalıcı olarak susturuldu!</b>")
+    except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Error:</b> <i>{e}</i>")
 
 async def unmute_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type in ("private", "channel"):
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
@@ -931,9 +1148,9 @@ async def unmute_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         perms = ChatPermissions(can_send_messages=True, can_send_audios=True, can_send_documents=True, can_send_photos=True, can_send_videos=True, can_send_video_notes=True, can_send_voice_notes=True, can_send_polls=True, can_send_other_messages=True, can_add_web_page_previews=True)
         try:
             await chat.restrict_member(tid, permissions=perms)
-            await msg.reply_html("✅ <b>Susturma kaldırıldı!</b>")
-        except Exception as e: await msg.reply_html(f"❌ <b>Error:</b> <i>{e}</i>")
-    else: await msg.reply_html("⚠ <b>Hedef belirtilmedi.</b>")
+            await msg.reply_html(f"{EMOJI['check']} <b>Susturma kaldırıldı!</b>")
+        except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Error:</b> <i>{e}</i>")
+    else: await msg.reply_html(f"{EMOJI['warning']} <b>Hedef belirtilmedi.</b>")
 
 # ============ INFO ============
 async def info_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -949,7 +1166,7 @@ async def info_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         full = await context.bot.get_chat(tid)
         first, last, uname = full.first_name or full.title or first, full.last_name or last, full.username or uname
     except Exception: pass
-    text = f"👤 <b>Kullanıcı Detayları</b>\n\n📝 <b>Ad:</b> <i>{first}</i>\n📄 <b>Soyad:</b> <i>{last if last else 'Yok'}</i>\n🌐 <b>Kullanıcı Adı:</b> <i>@{uname if uname else 'Yok'}</i>\n🆔 <b>ID:</b> <code>{tid}</code>\n💬 <b>Biyo:</b> <i>{bio}</i>"
+    text = f"{EMOJI['user']} <b>Kullanıcı Detayları</b>\n\n📝 <b>Ad:</b> <i>{first}</i>\n📄 <b>Soyad:</b> <i>{last if last else 'Yok'}</i>\n🌐 <b>Kullanıcı Adı:</b> <i>@{uname if uname else 'Yok'}</i>\n🆔 <b>ID:</b> <code>{tid}</code>\n💬 <b>Biyo:</b> <i>{bio}</i>"
     await msg.reply_html(text)
 
 # ============ TEMİZLE (PYROGRAM İLE GELİŞMİŞ) ============
@@ -958,7 +1175,7 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "private":
-        await msg.reply_html("⚠ <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
     if not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
@@ -967,10 +1184,10 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db = load_db()
     session_string = db["user_sessions"].get(str(OWNER_ID))
     if not session_string or not HAS_VC:
-        await msg.reply_html("⚠ <b>Gelişmiş temizlik için önce admin panelinden bir hesap eklemelisiniz.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Gelişmiş temizlik için önce admin panelinden bir hesap eklemelisiniz.</b>")
         return
 
-    status = await msg.reply_html("🧹 <b>Gelişmiş temizlik başlatıldı (Pyrogram)...</b>")
+    status = await msg.reply_html(f"{EMOJI['trash']} <b>Gelişmiş temizlik başlatıldı (Pyrogram)...</b>")
     try:
         async with Client("temp_purge", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True) as app:
             await app.add_chat_members(chat.id, context.bot.id)
@@ -985,28 +1202,28 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             
             await app.leave_chat(chat.id)
             
-        await status.edit_text(f"✨ <b>Temizlik tamamlandı. Silinen: {deleted}</b>", parse_mode="HTML")
+        await status.edit_text(f"{EMOJI['sparkles']} <b>Temizlik tamamlandı. Silinen: {deleted}</b>", parse_mode="HTML")
     except Exception as e:
-        await status.edit_text(f"❌ <b>Hata:</b> <i>{str(e)[:200]}</i>", parse_mode="HTML")
+        await status.edit_text(f"{EMOJI['cross']} <b>Hata:</b> <i>{str(e)[:200]}</i>", parse_mode="HTML")
 
 # ============ REPORT ============
 async def report_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     user = update.effective_user
     if not context.args:
-        await msg.reply_html("⚠ <b>Kullanım:</b> <code>/report (mesajınız)</code>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/report (mesajınız)</code>")
         return
     text = " ".join(context.args)
     now = time.time()
     if not hasattr(report_command, "_cooldowns"): report_command._cooldowns = {}
     if user.id in report_command._cooldowns and now - report_command._cooldowns[user.id] < 60:
-        await msg.reply_html("⚠ <b>Dakikada sadece 1 rapor gönderebilirsiniz!</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Dakikada sadece 1 rapor gönderebilirsiniz!</b>")
         return
     report_command._cooldowns[user.id] = now
-    admin_msg = f"🚨 <b>YENİ RAPOR</b>\n\n👤 <b>Gönderen:</b> {user.mention_html()} (ID: <code>{user.id}</code>)\n💬 <b>Mesaj:</b>\n{text}"
+    admin_msg = f"{EMOJI['scream']} <b>YENİ RAPOR</b>\n\n👤 <b>Gönderen:</b> {user.mention_html()} (ID: <code>{user.id}</code>)\n💬 <b>Mesaj:</b>\n{text}"
     try:
         await context.bot.send_message(OWNER_ID, admin_msg, parse_mode="HTML")
-        await msg.reply_html("✅ <b>Raporunuz admine iletildi.</b>")
+        await msg.reply_html(f"{EMOJI['check']} <b>Raporunuz admine iletildi.</b>")
     except Exception: pass
 
 # ============ BLOCK MEDIA ============
@@ -1019,18 +1236,18 @@ async def blockmedia_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
     reply = msg.reply_to_message
     if not reply:
-        await msg.reply_html("⚠ <b>Yasaklamak için bir medyayı yanıtlayın (Fotoğraf, Video, PDF, Sticker vb.)</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Yasaklamak için bir medyayı yanıtlayın (Fotoğraf, Video, PDF, Sticker vb.)</b>")
         return
     uid_media = get_media_unique_id(reply)
     if not uid_media:
-        await msg.reply_html("❌ <b>Bu mesajda geçerli bir medya bulunamadı.</b>")
+        await msg.reply_html(f"{EMOJI['cross']} <b>Bu mesajda geçerli bir medya bulunamadı.</b>")
         return
     db = load_db()
     if uid_media not in db["blocked_media"]:
         db["blocked_media"].append(uid_media)
         save_db(db)
-        await msg.reply_html("✅ <b>Medya başarıyla yasaklandı! Tüm gruplarda anında silinecek.</b>")
-    else: await msg.reply_html("⚠ <b>Bu medya zaten yasaklı listesinde.</b>")
+        await msg.reply_html(f"{EMOJI['check']} <b>Medya başarıyla yasaklandı! Tüm gruplarda anında silinecek.</b>")
+    else: await msg.reply_html(f"{EMOJI['warning']} <b>Bu medya zaten yasaklı listesinde.</b>")
 
 # ============ BLOCK WORDS / LINK ============
 async def block_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1045,7 +1262,7 @@ async def block_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if w not in db["blocked_words"]:
         db["blocked_words"].append(w)
         save_db(db)
-    await msg.reply_html(f"🚫 <b>'{w}' kelimesi yasaklandı!</b>")
+    await msg.reply_html(f"{EMOJI['block']} <b>'{w}' kelimesi yasaklandı!</b>")
 
 async def unblock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1059,14 +1276,14 @@ async def unblock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if w in db["blocked_words"]:
         db["blocked_words"].remove(w)
         save_db(db)
-        await msg.reply_html(f"✅ <b>'{w}' engeli kaldırıldı!</b>")
+        await msg.reply_html(f"{EMOJI['check']} <b>'{w}' engeli kaldırıldı!</b>")
 
 async def blocklist_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     db = load_db()
     lst = db.get("blocked_words", [])
     txt = "\n".join([f"🔸 <i>{x}</i>" for x in lst]) if lst else "<i>Liste boş.</i>"
-    await msg.reply_html(f"📦 <b>Yasaklı Kelimeler</b>\n\n{txt}")
+    await msg.reply_html(f"{EMOJI['box']} <b>Yasaklı Kelimeler</b>\n\n{txt}")
 
 async def blocklink_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1078,7 +1295,7 @@ async def blocklink_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db["block_link"] = not db.get("block_link", False)
     save_db(db)
     st = "Aktif" if db["block_link"] else "Devre Dışı"
-    await msg.reply_html(f"🔗 <b>Link koruması:</b> <i>{st}</i>")
+    await msg.reply_html(f"{EMOJI['link']} <b>Link koruması:</b> <i>{st}</i>")
 
 async def unmessageediting_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1090,7 +1307,7 @@ async def unmessageediting_command(update: Update, context: ContextTypes.DEFAULT
     db["unmessage_editing"] = not db.get("unmessage_editing", False)
     save_db(db)
     st = "Aktif" if db["unmessage_editing"] else "Devre Dışı"
-    await msg.reply_html(f"⚡ <b>Düzenleme engeli (Tüm üyeler):</b> <i>{st}</i>")
+    await msg.reply_html(f"{EMOJI['bolt']} <b>Düzenleme engeli (Tüm üyeler):</b> <i>{st}</i>")
 
 async def nsfw_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1102,7 +1319,7 @@ async def nsfw_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db["nsfw_guard"] = not db.get("nsfw_guard", True)
     save_db(db)
     st = "Aktif" if db["nsfw_guard"] else "Devre Dışı"
-    await msg.reply_html(f"🛡 <b>+18 ve Tehlikeli Medya Filtresi:</b> <i>{st}</i>")
+    await msg.reply_html(f"{EMOJI['shield']} <b>+18 ve Tehlikeli Medya Filtresi:</b> <i>{st}</i>")
 
 # ============ REKLAM ============
 async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1110,7 +1327,7 @@ async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     uid = uid_of(update)
     if chat.type == "channel":
-        await msg.reply_html("⚠ <b>Bu komut kanalda kullanılamaz.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut kanalda kullanılamaz.</b>")
         return
     if uid != OWNER_ID:
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
@@ -1119,9 +1336,9 @@ async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = " ".join(context.args) if context.args else ""
     reply = msg.reply_to_message
     if not text and not reply:
-        await msg.reply_html("⚠ <b>İçerik belirtin.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>İçerik belirtin.</b>")
         return
-    stat = await msg.reply_html("📡 <b>Güvenli yayın gönderiliyor...</b>")
+    stat = await msg.reply_html(f"{EMOJI['satellite_antenna']} <b>Güvenli yayın gönderiliyor...</b>")
     sent = 0
     for cid_str in list(db["chats"].keys()):
         try:
@@ -1129,11 +1346,11 @@ async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             me = await context.bot.get_chat_member(cid, context.bot.id)
             if me.status not in ("administrator", "creator"): continue
             if reply: await context.bot.copy_message(chat_id=cid, from_chat_id=chat.id, message_id=reply.message_id)
-            else: await context.bot.send_message(chat_id=cid, text=f"📢 <b>Duyuru</b>\n\n<i>{text}</i>", parse_mode="HTML")
+            else: await context.bot.send_message(chat_id=cid, text=f"{EMOJI['megaphone']} <b>Duyuru</b>\n\n<i>{text}</i>", parse_mode="HTML")
             sent += 1
             await asyncio.sleep(0.05)
         except Exception: pass
-    await stat.edit_text(f"✅ <b>Yayın iletildi. Hedef sayısı: <i>{sent}</i></b>", parse_mode="HTML")
+    await stat.edit_text(f"{EMOJI['check']} <b>Yayın iletildi. Hedef sayısı: <i>{sent}</i></b>", parse_mode="HTML")
 
 # ============ MÜZİK & CANLI SOHBET ============
 def yt_sync(query: str, audio_only: bool = False):
@@ -1170,12 +1387,12 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = uid_of(update)
     query = " ".join(context.args)
     if not query:
-        await msg.reply_html("⚠ <b>Şarkı adı yazın.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Şarkı adı yazın.</b>")
         return
     if chat.type != "private" and not await is_admin(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
-    wait = await msg.reply_html("🔍 <b>Aranıyor...</b>")
+    wait = await msg.reply_html(f"{EMOJI['search']} <b>Aranıyor...</b>")
     try:
         ydl_opts = {'format': 'bestaudio/best', 'quiet': True, 'no_warnings': True, 'default_search': 'ytsearch1'}
         if YOUTUBE_COOKIES: ydl_opts["cookiefile"] = YOUTUBE_COOKIES
@@ -1184,7 +1401,7 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if 'entries' in info: info = info['entries'][0]
             stream_url, title = info.get('url'), info.get('title')
         if not stream_url:
-            await wait.edit_text("❌ <b>Şarkı bulunamadı.</b>", parse_mode="HTML")
+            await wait.edit_text(f"{EMOJI['cross']} <b>Şarkı bulunamadı.</b>", parse_mode="HTML")
             return
         db = load_db()
         db["songs_cache"][title] = info.get("webpage_url", "")
@@ -1192,7 +1409,7 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         session_string = db["user_sessions"].get(str(OWNER_ID))
         if not session_string or not HAS_VC:
-            await wait.edit_text("⚠ <b>Canlı sohbet özelliği kullanılamıyor. Lütfen admin panelinden hesap ekleyin.</b>", parse_mode="HTML")
+            await wait.edit_text(f"{EMOJI['warning']} <b>Canlı sohbet özelliği kullanılamıyor. Lütfen admin panelinden hesap ekleyin.</b>", parse_mode="HTML")
             return
 
         global app_pyro, calls
@@ -1203,17 +1420,17 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await calls.start()
 
         await calls.play(chat.id, MediaStream(stream_url))
-        await wait.edit_text(f"🎥 <b>Canlı Sohbete Katılındı!</b>\n\n🎤 <b>Çalıyor:</b> <i>{title}</i>", parse_mode="HTML")
+        await wait.edit_text(f"{EMOJI['music']} <b>Canlı Sohbete Katılındı!</b>\n\n🎤 <b>Çalıyor:</b> <i>{title}</i>", parse_mode="HTML")
     except Exception as e:
-        await wait.edit_text(f"❌ <b>Error:</b> <i>{e}</i>", parse_mode="HTML")
+        await wait.edit_text(f"{EMOJI['cross']} <b>Error:</b> <i>{e}</i>", parse_mode="HTML")
 
 async def oynatver_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     query = " ".join(context.args)
     if not query:
-        await msg.reply_html("⚠ <b>Şarkı adı yazın.</b>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Şarkı adı yazın.</b>")
         return
-    wait = await msg.reply_html("📥 <b>Ses dosyası hazırlanıyor...</b>")
+    wait = await msg.reply_html(f"{EMOJI['music']} <b>Ses dosyası hazırlanıyor...</b>")
     try:
         track = await asyncio.to_thread(yt_sync, query, True)
         db = load_db()
@@ -1224,8 +1441,8 @@ async def oynatver_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await msg.reply_audio(audio=af, title=track["title"], caption=f"🎶 <b>{track['title']}</b>", parse_mode="HTML")
             os.remove(track["filepath"])
             await wait.delete()
-        else: await wait.edit_text("❌ <b>Dosya alınamadı.</b>", parse_mode="HTML")
-    except Exception as e: await wait.edit_text(f"❌ <b>Error:</b> <i>{e}</i>", parse_mode="HTML")
+        else: await wait.edit_text(f"{EMOJI['cross']} <b>Dosya alınamadı.</b>", parse_mode="HTML")
+    except Exception as e: await wait.edit_text(f"{EMOJI['cross']} <b>Error:</b> <i>{e}</i>", parse_mode="HTML")
 
 # ============ GÜVENLİK ============
 flood_dict: Dict[int, List[float]] = {}
@@ -1250,7 +1467,7 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
         asyncio.create_task(msg.delete())
         if len(t_list) == 6:
             try:
-                warn = await context.bot.send_message(chat.id, f"⚡ <b>{user.first_name}, çok hızlı mesaj atıyorsun!</b>", parse_mode="HTML")
+                warn = await context.bot.send_message(chat.id, f"{EMOJI['bolt']} <b>{user.first_name}, çok hızlı mesaj atıyorsun!</b>", parse_mode="HTML")
                 await asyncio.sleep(2.5)
                 await warn.delete()
             except Exception: pass
@@ -1267,14 +1484,14 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
             low = txt.lower()
             for trigger, reply_text in chat_filters.items():
                 if re.search(r"(?<!\w)" + re.escape(trigger) + r"(?!\w)", low):
-                    try: await msg.reply_html(f"💬 <i>{reply_text}</i>")
+                    try: await msg.reply_html(f"{EMOJI['speech']} <i>{reply_text}</i>")
                     except Exception: pass
                     break
     if not admin_st and db.get("nsfw_guard", True):
         if await is_protected_threat(msg):
             asyncio.create_task(msg.delete())
             try:
-                alert = await context.bot.send_message(chat.id, "🛑 <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
+                alert = await context.bot.send_message(chat.id, f"{EMOJI['block']} <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
                 await asyncio.sleep(3)
                 await alert.delete()
             except Exception: pass
@@ -1310,14 +1527,14 @@ async def channel_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
             low = txt.lower()
             for trigger, reply_text in chat_filters.items():
                 if re.search(r"(?<!\w)" + re.escape(trigger) + r"(?!\w)", low):
-                    try: await context.bot.send_message(chat.id, f"💬 <i>{reply_text}</i>", parse_mode="HTML")
+                    try: await context.bot.send_message(chat.id, f"{EMOJI['speech']} <i>{reply_text}</i>", parse_mode="HTML")
                     except Exception: pass
                     break
     if db.get("nsfw_guard", True):
         if await is_protected_threat(post):
             asyncio.create_task(post.delete())
             try:
-                alert = await context.bot.send_message(chat.id, "🛑 <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
+                alert = await context.bot.send_message(chat.id, f"{EMOJI['block']} <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
                 await asyncio.sleep(3)
                 await alert.delete()
             except Exception: pass
@@ -1355,7 +1572,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try: await query.answer()
     except Exception: pass
     if query.message.chat.type != "private":
-        try: await query.message.edit_text("⚠ <b>Menü sadece DM'de kullanılabilir.</b>", parse_mode="HTML")
+        try: await query.message.edit_text(f"{EMOJI['warning']} <b>Menü sadece DM'de kullanılabilir.</b>", parse_mode="HTML")
         except Exception: pass
         return
     user_id = query.from_user.id
@@ -1366,8 +1583,36 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lang = get_user_lang(user_id)
 
     if data == "cmd_menu":
-        text = (f"🛠 <b>Moderasyon Komutları</b>\n\n🔒 <code>/lock text</code> | <code>/unlock text</code>\n💬 <code>/filter (kelime) (cevap)</code>\n🗑 <code>/stop (kelime)</code> | <code>/filters</code>\n🛑 <code>/ban</code> | <code>/unban</code>\n🔇 <code>/mute</code> | <code>/unmute</code>\n👤 <code>/info</code> | 🧹 <code>/temizle</code>\n🎥 <code>/oynat</code> | <code>/oynatver</code>\n🚨 <code>/report (mesaj)</code>\n🖼 <code>/blockmedia</code> (DM'de yanıtla)\n🚫 <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n🔗 <code>/blocklink</code> | 🛡 <code>/nsfw</code>\n🛡 <code>/snapshot</code> | ⚡ <code>/unmessageediting</code>\n📢 <code>/reklam</code>") if lang == "tr" else (f"🛠 <b>Moderation Commands</b>\n\n🔒 <code>/lock text</code> | <code>/unlock text</code>\n💬 <code>/filter (word) (reply)</code>\n🗑 <code>/stop (word)</code> | <code>/filters</code>\n🛑 <code>/ban</code> | <code>/unban</code>\n🔇 <code>/mute</code> | <code>/unmute</code>\n👤 <code>/info</code> | 🧹 <code>/temizle</code>\n🎥 <code>/oynat</code> | <code>/oynatver</code>\n🚨 <code>/report (message)</code>\n🖼 <code>/blockmedia</code> (reply in DM)\n🚫 <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n🔗 <code>/blocklink</code> | 🛡 <code>/nsfw</code>\n🛡 <code>/snapshot</code> | ⚡ <code>/unmessageediting</code>\n📢 <code>/reklam</code>")
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("Ana Menü" if lang == "tr" else "Main Menu", callback_data="home")]])
+        text = (f"{EMOJI['info']} <b>Moderasyon Komutları</b>\n\n"
+                f"{EMOJI['lock']} <code>/lock text</code> | {EMOJI['key']} <code>/unlock text</code>\n"
+                f"{EMOJI['speech']} <code>/filter (kelime) (cevap)</code>\n"
+                f"{EMOJI['trash']} <code>/stop (kelime)</code> | {EMOJI['clipboard']} <code>/filters</code>\n"
+                f"{EMOJI['block']} <code>/ban</code> | <code>/unban</code>\n"
+                f"{EMOJI['mute']} <code>/mute</code> | <code>/unmute</code>\n"
+                f"{EMOJI['user']} <code>/info</code> | {EMOJI['trash']} <code>/temizle</code>\n"
+                f"{EMOJI['music']} <code>/oynat</code> | <code>/oynatver</code>\n"
+                f"{EMOJI['scream']} <code>/report (mesaj)</code>\n"
+                f"{EMOJI['camera_flash']} <code>/blockmedia</code> (DM'de yanıtla)\n"
+                f"{EMOJI['block']} <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n"
+                f"{EMOJI['link']} <code>/blocklink</code> | {EMOJI['shield']} <code>/nsfw</code>\n"
+                f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
+                f"{EMOJI['megaphone']} <code>/reklam</code>") if lang == "tr" else (f"{EMOJI['info']} <b>Moderation Commands</b>\n\n"
+                f"{EMOJI['lock']} <code>/lock text</code> | {EMOJI['key']} <code>/unlock text</code>\n"
+                f"{EMOJI['speech']} <code>/filter (word) (reply)</code>\n"
+                f"{EMOJI['trash']} <code>/stop (word)</code> | {EMOJI['clipboard']} <code>/filters</code>\n"
+                f"{EMOJI['block']} <code>/ban</code> | <code>/unban</code>\n"
+                f"{EMOJI['mute']} <code>/mute</code> | <code>/unmute</code>\n"
+                f"{EMOJI['user']} <code>/info</code> | {EMOJI['trash']} <code>/temizle</code>\n"
+                f"{EMOJI['music']} <code>/oynat</code> | <code>/oynatver</code>\n"
+                f"{EMOJI['scream']} <code>/report (message)</code>\n"
+                f"{EMOJI['camera_flash']} <code>/blockmedia</code> (reply in DM)\n"
+                f"{EMOJI['block']} <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n"
+                f"{EMOJI['link']} <code>/blocklink</code> | {EMOJI['shield']} <code>/nsfw</code>\n"
+                f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
+                f"{EMOJI['megaphone']} <code>/reklam</code>")
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home", style="danger")]
+        ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
 
@@ -1375,24 +1620,47 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         l_st = "Aktif" if db.get("block_link") else "Kapalı"
         e_st = "Aktif" if db.get("unmessage_editing") else "Kapalı"
         n_st = "Aktif" if db.get("nsfw_guard", True) else "Kapalı"
-        text = f"🛡 <b>REPORT PROTECTION Paneli</b>\n\n🛑 <b>Savunma Kalkanı:</b> <i>Aktif</i>\n⚡ <b>Anti-Flood:</b> <i>Aktif (5sn / 5 Msg)</i>\n🛡 <b>+18 ve Tehlikeli Medya:</b> <i>{n_st}</i>\n🔗 <b>Link Engeli:</b> <i>{l_st}</i>\n📝 <b>Düzenleme Engelleyici (Tüm Üyeler):</b> <i>{e_st}</i>\n🛡 <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n🚫 <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("Ana Menü" if lang == "tr" else "Main Menu", callback_data="home")]])
+        text = (f"{EMOJI['shield']} <b>REPORT PROTECTION Paneli</b>\n\n"
+                f"🛑 <b>Savunma Kalkanı:</b> <i>Aktif</i>\n"
+                f"⚡ <b>Anti-Flood:</b> <i>Aktif (5sn / 5 Msg)</i>\n"
+                f"{EMOJI['shield']} <b>+18 ve Tehlikeli Medya:</b> <i>{n_st}</i>\n"
+                f"{EMOJI['link']} <b>Link Engeli:</b> <i>{l_st}</i>\n"
+                f"📝 <b>Düzenleme Engelleyici (Tüm Üyeler):</b> <i>{e_st}</i>\n"
+                f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
+                f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home", style="danger")]
+        ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
 
     elif data == "stats_menu":
-        text = f"📊 <b>Sistem Belleği</b>\n\n👥 <b>Kayıtlı Kullanıcı:</b> <i>{len(db.get('users', {}))}</i>\n🌐 <b>Kayıtlı Grup/Kanal:</b> <i>{len(db.get('chats', {}))}</i>\n🎵 <b>Önbellekteki Şarkı:</b> <i>{len(db.get('songs_cache', {}))}</i>\n🛡 <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n🚫 <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>"
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("Ana Menü" if lang == "tr" else "Main Menu", callback_data="home")]])
+        text = (f"{EMOJI['chart']} <b>Sistem Belleği</b>\n\n"
+                f"👥 <b>Kayıtlı Kullanıcı:</b> <i>{len(db.get('users', {}))}</i>\n"
+                f"{EMOJI['globe']} <b>Kayıtlı Grup/Kanal:</b> <i>{len(db.get('chats', {}))}</i>\n"
+                f"{EMOJI['music']} <b>Önbellekteki Şarkı:</b> <i>{len(db.get('songs_cache', {}))}</i>\n"
+                f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
+                f"{EMOJI['block']} <b>Yasaklı Medya Sayısı:</b> <i>{len(db.get('blocked_media', []))}</i>")
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"{pe_btn('🏠')} Ana Menü", callback_data="home", style="danger")]
+        ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
 
     elif data == "home":
         user = query.from_user
-        text = f"👑 <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"👑 <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
-        b1, b2, b3 = ("Komut Menüsü", "Koruma Durumu", "Sistem Belleği") if lang == "tr" else ("Command Menu", "Protection Status", "System Memory")
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")], [InlineKeyboardButton(b3, callback_data="stats_menu")]])
+        text = f"{EMOJI['crown']} <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"{EMOJI['crown']} <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
+        b1, b2, b3 = f"{pe_btn('🛠')} Komut Menüsü", f"{pe_btn('🛡')} Koruma Durumu", f"{pe_btn('📊')} Sistem Belleği" if lang == "tr" else f"{pe_btn('🛠')} Command Menu", f"{pe_btn('🛡')} Protection Status", f"{pe_btn('📊')} System Memory"
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton(b1, callback_data="cmd_menu", style="primary"), InlineKeyboardButton(b2, callback_data="sec_menu", style="success")],
+            [InlineKeyboardButton(b3, callback_data="stats_menu", style="danger")]
+        ])
         if user_id == OWNER_ID:
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("👤 Hesap Ekle", callback_data="add_account")], [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")], [InlineKeyboardButton(b3, callback_data="stats_menu")]])
+            kb = InlineKeyboardMarkup([
+                [InlineKeyboardButton(f"{pe_btn('👤')} Hesap Ekle", callback_data="add_account", style="primary")],
+                [InlineKeyboardButton(b1, callback_data="cmd_menu", style="primary"), InlineKeyboardButton(b2, callback_data="sec_menu", style="success")],
+                [InlineKeyboardButton(b3, callback_data="stats_menu", style="danger")]
+            ])
         try: await query.message.edit_text(text, reply_markup=kb, parse_mode="HTML")
         except Exception: pass
 
@@ -1463,7 +1731,6 @@ def main():
     }
     for name, fn in commands.items(): app.add_handler(CommandHandler(name, fn, filters=cmd_filter))
 
-    # DÜZELTİLEN KISIM: chat_member_update fonksiyonu eklendi
     app.add_handler(ChatMemberHandler(chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(callback_handler))
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE | filters.UpdateType.EDITED_CHANNEL_POST, edited_guard))
