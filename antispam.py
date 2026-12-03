@@ -260,6 +260,7 @@ def pe(char: str) -> str:
         return f'<tg-emoji emoji-id="{eid}">{char}</tg-emoji>'
     return char
 
+# Metinlerde kullanmak için kısayollar
 EMOJI = {
     "shield": pe("🛡"), "crown": pe("👑"), "fire": pe("🔥"), "star": pe("⭐"),
     "check": pe("✅"), "cross": pe("❌"), "warning": pe("⚠️"), "lock": pe("🔒"),
@@ -1643,7 +1644,10 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "home":
         user = query.from_user
         text = f"{EMOJI['crown']} <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"{EMOJI['crown']} <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
-        b1, b2, b3 = "🛠 Komut Menüsü", "🛡 Koruma Durumu", "📊 Sistem Belleği" if lang == "tr" else "🛠 Command Menu", "🛡 Protection Status", "📊 System Memory"
+        # DÜZELTME: b1, b2, b3 değişkenlerine atama düzgün yapıldı
+        b1 = "🛠 Komut Menüsü" if lang == "tr" else "🛠 Command Menu"
+        b2 = "🛡 Koruma Durumu" if lang == "tr" else "🛡 Protection Status"
+        b3 = "📊 Sistem Belleği" if lang == "tr" else "📊 System Memory"
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(b1, callback_data="cmd_menu"), InlineKeyboardButton(b2, callback_data="sec_menu")],
             [InlineKeyboardButton(b3, callback_data="stats_menu")]
