@@ -42,7 +42,15 @@ from telegram.ext import (
 )
 from telegram.ext.filters import BaseFilter
 
-# Pyrogram ve PyTgCalls Hata Yakalama (Sürüm Uyumsuzluğu İçin)
+# ==================== KRİTİK YAMA (SÜRÜM UYUMSUZLUĞU İÇİN) ====================
+# Pyrogram ve PyTgCalls arasındaki GroupcallForbidden hatasını çözer.
+import pyrogram.errors
+import pyrogram.raw.types
+if not hasattr(pyrogram.errors, "GroupcallForbidden"):
+    pyrogram.errors.GroupcallForbidden = type("GroupcallForbidden", (Exception,), {})
+if not hasattr(pyrogram.errors, "GroupcallInvalid"):
+    pyrogram.errors.GroupcallInvalid = type("GroupcallInvalid", (Exception,), {})
+
 VC_ERROR_MSG = ""
 try:
     from pyrogram import Client
@@ -53,6 +61,7 @@ try:
 except Exception as e:
     HAS_VC = False
     VC_ERROR_MSG = str(e)
+# ==============================================================================
 
 # ==================== AYARLAR ====================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9015008628:AAH3P-BFD_gxDDc4z7Qp8p_v0N3SAxWBzj0")
@@ -988,8 +997,15 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     status = await msg.reply_html(f"{EMOJI['trash']} <b>Gelişmiş temizlik başlatıldı (Pyrogram)...</b>")
     try:
         async with Client("temp_purge", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True) as app:
+            # PEER ID HATASINI ÇÖZEN KISIM: Tüm diyalogları yükleyerek önbelleği doldur
             try:
-                await app.get_chat(chat.id) # PEER ID HATASINI ÇÖZEN KISIM
+                async for dialog in app.get_dialogs():
+                    pass
+            except Exception:
+                pass
+                
+            try:
+                await app.get_chat(chat.id)
             except Exception as e:
                 await status.edit_text(f"{EMOJI['cross']} <b>Hata:</b> Pyrogram bu sohbeti bulamadı. Hesabın grupta olduğundan emin olun.\n<i>{e}</i>", parse_mode="HTML")
                 return
