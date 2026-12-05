@@ -56,8 +56,15 @@ OWNER_ID = int(os.getenv("OWNER_ID", "8913966694"))
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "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")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+# 4 ADET YEDEKLİ GÖRSEL MODELİ
+GROQ_VISION_MODELS = [
+    "llama-3.2-90b-vision-preview",
+    "llama-3.2-11b-vision-preview",
+    "llava-v1.5-7b-4096-preview",
+    "llama-3.2-90b-vision-preview" # Son çare
+]
 GROQ_TEXT_MODEL = "openai/gpt-oss-120b" 
-GROQ_VISION_MODEL = "llama-3.2-90b-vision-preview" 
 USE_GROQ_TEXT = True
 
 YOUTUBE_COOKIES = os.getenv("YOUTUBE_COOKIES", "")
@@ -148,8 +155,18 @@ def parse_duration(duration_str: str) -> Optional[timedelta]:
         return timedelta(days=amount * 365)
     return None
 
+# KELİME FİLTRELERİ
 EXACT_BAD_WORDS = ["sik", "sex", "seks", "xxx", "pussy", "cock", "dick", "cum", "nude", "nudes", "penis", "göt", "götü", "götünü", "götüne", "amk", "aq", "oç", "anal"]
 BAD_STEMS = ["porn", "hentai", "onlyfans", "erotik", "erotic", "amcık", "amcik", "amcığ", "amcig", "yarrak", "yarak", "orospu", "pezevenk", "daşşak", "dassak", "daşak", "siktir", "sikti", "sikeyim", "sikerim", "sikecem", "sikiş", "sikis", "sikik", "sikmek", "sikmiş", "sikiyim", "sikiyom", "mastürb", "masturb", "orgazm", "orgasm", "fahişe", "fahise", "sürtük", "surtuk", "kaltak", "yavşak", "yavsak", "kahpe", "şerefsiz", "serefsiz", "ananı", "anani", "ibne", "piç", "vajin", "vagina"]
+
+# GELİŞMİŞ TEHLİKE FİLTRESİ (Gizlenmiş kelimeleri yakalar)
+DANGEROUS_PATTERNS = {
+    "Silah": r"(s[i1]l[a4]h|t[a4]b[a4]nc[a4]|k[a4]l[a4]şn[i1]k[o0]f|b[o0]mb[a4])",
+    "Bıçak": r"(b[i1]ç[a4]k|k[a4]m[a4]|m[a4]ç[e3]t[a4]|h[a4]nç[e3]r)",
+    "Porno": r"(p[o0]rn[o0]|x[xX]+|\+18|s[e3]ks|n[uü]d[e3]|h[e3]nt[a4][i1])",
+    "Yasaklı Dosya": r"(r[a4]t\b|k[e3]yl[o0]gg[e3]r|m[a4]lw[a4]r[e3]|\.apk\b|\.exe\b|tr[o0]j[a4]n|\.py\b)",
+    "Korku/Parçalanma": r"(p[a4]rç[a4]l[a4]nm[a4]|k[a4]f[a4]s[i1]z|k[a4]n|v[a4]hş[e3]t|c[i1]n[a4]y[e3]t)"
+}
 
 def _norm_text(text: str) -> str: return text.lower().replace("\u0307", "")
 _EXACT_RE = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in sorted(EXACT_BAD_WORDS, key=len, reverse=True)) + r")(?!\w)")
@@ -158,6 +175,14 @@ _STEM_RE = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in sorted(BAD_
 def fast_bad_word(text: str) -> bool:
     low = _norm_text(text)
     return bool(_EXACT_RE.search(low) or _STEM_RE.search(low))
+
+def detect_danger_category(text: str) -> Optional[str]:
+    if not text: return None
+    t = _norm_text(text)
+    for category, pattern in DANGEROUS_PATTERNS.items():
+        if re.search(pattern, t, re.IGNORECASE):
+            return category
+    return None
 
 NSFW_STICKER_EMOJIS = ["🔞"]
 TATLIM_DENIED = [
@@ -383,12 +408,13 @@ def groq_selftest() -> str:
     return f"ÇALIŞMIYOR -> {_groq_state['last_error']}"
 
 VISION_PROMPT = (
-    "You are a strict NSFW and safety moderation classifier. Return ONLY one JSON object with these boolean fields: "
+    "You are a strict content moderation classifier. Return ONLY one JSON object with these boolean fields: "
     '{"csam": false, "animal_abuse": false, "illegal_adult_content": false, "genitals": false, "semen_or_testis": false, '
-    '"female_breasts_or_nipples": false, "sexual_act": false, "gore_or_severe_injury": false}\n'
+    '"female_breasts_or_nipples": false, "sexual_act": false, "gore_or_severe_injury": false, '
+    '"weapon": false, "knife": false, "drugs": false, "horror_or_mutilation": false}\n'
     "Set to true if it applies to ANY image. Output only JSON, no explanation."
 )
-TEXT_PROMPT = "You are a content moderator. Answer ONLY 'YES' or 'NO'. Answer YES only if the text is explicit pornographic/sexual content, CSAM, or an advertisement for porn. Answer NO for normal chat, swearing, jokes, news, or medical mentions.\n\nText: "
+TEXT_PROMPT = "You are a content moderator. Answer ONLY 'YES' or 'NO'. Answer YES only if the text is explicit pornographic/sexual content, CSAM, an advertisement for porn, illegal weapons, drugs, or dangerous hacking tools. Answer NO for normal chat, swearing, jokes, news, or medical mentions.\n\nText: "
 
 def _is_yes(result: str) -> bool: return bool(re.match(r"\W*YES", result.strip().upper()))
 def _vision_flagged(result: str) -> bool:
@@ -400,9 +426,17 @@ def core_vision_check(b64s) -> bool:
     content = [{"type": "text", "text": VISION_PROMPT}]
     for b in b64s:
         content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}})
-    payload = {"model": GROQ_VISION_MODEL, "messages": [{"role": "user", "content": content}], "max_tokens": 512, "temperature": 0.0}
-    result = _groq_request(payload, timeout=20)
-    return _vision_flagged(result) if result else False
+    
+    # 4 ADET MODEL İLE SIRAYLA DENE
+    for model_name in GROQ_VISION_MODELS:
+        payload = {"model": model_name, "messages": [{"role": "user", "content": content}], "max_tokens": 512, "temperature": 0.0}
+        result = _groq_request(payload, timeout=20)
+        if result is not None: # Cevap alındıysa (hata vermediyse)
+            return _vision_flagged(result)
+        else:
+            logger.warning(f"Görsel modeli {model_name} başarısız oldu, bir sonraki deneniyor...")
+    
+    return False # Hiçbiri çalışmazsa güvenli tarafta kal
 
 def core_text_check(text: str) -> bool:
     if fast_bad_word(text): return True
@@ -508,27 +542,41 @@ async def _analyze(images: List[bytes], message, file_unique_id: str = None) -> 
     if not flagged and _groq_state["last_error"]: await _notify_owner_groq(message)
     return flagged
 
-async def _media_threat(message) -> bool:
+async def _media_threat(message) -> Optional[str]:
+    """Medyayı analiz eder, tehdit varsa kategori döner, yoksa None döner."""
     mid = message.message_id
     st, doc, clip, photo = message.sticker, message.document, message.animation or message.video or message.video_note, message.photo
 
-    if doc and doc.mime_type == "application/pdf": return await _analyze(await _clip_images(doc, mid, ".pdf"), message, doc.file_unique_id)
-    if photo: return await _analyze([await _download_bytes(photo[-1])], message, photo[-1].file_unique_id)
+    if doc and doc.mime_type == "application/pdf":
+        if await _analyze(await _clip_images(doc, mid, ".pdf"), message, doc.file_unique_id): return "PDF Tehlikeli İçerik"
+    if photo:
+        if await _analyze([await _download_bytes(photo[-1])], message, photo[-1].file_unique_id): return "Fotoğraf Tehlikeli İçerik"
     if st:
-        if st.emoji and any(e in st.emoji for e in NSFW_STICKER_EMOJIS): return True
-        if st.is_video: return await _analyze(await _clip_images(st, mid, ".webm"), message, st.file_unique_id)
+        if st.emoji and any(e in st.emoji for e in NSFW_STICKER_EMOJIS): return "NSFW Çıkartma"
+        if st.is_video:
+            if await _analyze(await _clip_images(st, mid, ".webm"), message, st.file_unique_id): return "Video Çıkartma"
         if st.is_animated:
             tb = await _thumb_bytes(st)
-            return await _analyze([tb] if tb else [], message, st.file_unique_id)
-        return await _analyze([await _download_bytes(st)], message, st.file_unique_id)
-    if clip: return await _analyze(await _clip_images(clip, mid, ".mp4"), message, clip.file_unique_id)
+            if await _analyze([tb] if tb else [], message, st.file_unique_id): return "GIF Çıkartma"
+        if await _analyze([await _download_bytes(st)], message, st.file_unique_id): return "Çıkartma"
+    if clip:
+        if await _analyze(await _clip_images(clip, mid, ".mp4"), message, clip.file_unique_id): return "Video/GIF"
     if doc and doc.mime_type:
         if doc.mime_type.startswith("image/"):
-            if (doc.file_size or 0) <= 19 * 1024 * 1024: return await _analyze([await _download_bytes(doc)], message, doc.file_unique_id)
+            if (doc.file_size or 0) <= 19 * 1024 * 1024:
+                if await _analyze([await _download_bytes(doc)], message, doc.file_unique_id): return "Görsel Dosya"
             tb = await _thumb_bytes(doc)
-            return await _analyze([tb] if tb else [], message, doc.file_unique_id)
-        if doc.mime_type.startswith("video/"): return await _analyze(await _clip_images(doc, mid, ".mp4"), message, doc.file_unique_id)
-    return False
+            if await _analyze([tb] if tb else [], message, doc.file_unique_id): return "Görsel Dosya"
+        if doc.mime_type.startswith("video/"):
+            if await _analyze(await _clip_images(doc, mid, ".mp4"), message, doc.file_unique_id): return "Video Dosya"
+            
+    # DOSYA ADINDAN VEYA UZANTISINDAN TEHDİT TESPİTİ
+    file_name = getattr(doc, "file_name", "") or ""
+    if file_name:
+        cat = detect_danger_category(file_name)
+        if cat: return cat
+        
+    return None
 
 def get_media_unique_id(message) -> Optional[str]:
     if message.photo: return message.photo[-1].file_unique_id
@@ -541,16 +589,26 @@ def get_media_unique_id(message) -> Optional[str]:
     if message.voice: return message.voice.file_unique_id
     return None
 
-async def is_protected_threat(message) -> bool:
+async def is_protected_threat(message) -> Optional[str]:
     uid = get_media_unique_id(message)
     db = load_db()
-    if uid and uid in db["blocked_media"]: return True
+    if uid and uid in db["blocked_media"]: return "Yasaklı Medya (Önceden Tespit Edildi)"
+    
+    # 1. Metin/Komut Kontrolü
     txt = message.text or message.caption or ""
-    if txt and await asyncio.to_thread(core_text_check, txt): return True
-    try: return await _media_threat(message)
+    if txt:
+        cat = detect_danger_category(txt)
+        if cat: return f"Metin ({cat})"
+        if await asyncio.to_thread(core_text_check, txt): return "Metin (AI Tespiti)"
+        
+    # 2. Medya Kontrolü
+    try: 
+        media_cat = await _media_threat(message)
+        if media_cat: return media_cat
     except Exception as e:
         logger.warning(f"Medya kontrol hatası: {e}")
-        return False
+    
+    return None
 
 async def cache_user(user):
     if not user: return
@@ -582,8 +640,13 @@ async def is_admin(chat, user_id: int) -> bool:
     except Exception: return False
 
 async def can_change_settings(chat, user_id: int) -> bool:
+    # SADECE GRUP/KANAL SAHİBİ VEYA BOT SAHİBİ KOMUT KULLANABİLİR
     if chat.type == "private": return user_id == OWNER_ID
-    return await is_admin(chat, user_id)
+    if user_id == OWNER_ID: return True
+    try:
+        m = await chat.get_member(user_id)
+        return m.status == "creator" # Sadece grup/kanal sahibi
+    except Exception: return False
 
 # ==================== KİMLİK SNAPSHOT ====================
 async def _save_identity_snapshot(bot, chat, force: bool = False):
@@ -707,7 +770,7 @@ async def _on_any_chat(bot, chat):
         if me.status in ("administrator", "creator"): await _save_identity_snapshot(bot, chat)
     except Exception: pass
 
-# ============ CHAT MEMBER UPDATE ============
+# ============ CHAT MEMBER UPDATE (OTOMATİK NSFW KORUMASI) ============
 async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     result = update.my_chat_member
     if not result:
@@ -719,10 +782,18 @@ async def chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if new_status in ("administrator", "creator") and old_status not in ("administrator", "creator"):
         if chat:
             await _save_identity_snapshot(context.bot, chat)
+            
+            # OTOMATİK NSFW KORUMASINI AÇ
+            db = load_db()
+            db["nsfw_guard"] = True
+            save_db(db)
+            
             try:
                 await context.bot.send_message(
                     chat.id, 
-                    f"{EMOJI['shield']} <b>Report Protection aktif!</b>\n\nBu grupta koruma kalkanı devreye alındı. İyi sohbetler!", 
+                    f"{EMOJI['shield']} <b>Report Protection aktif!</b>\n\n"
+                    f"🛡 <b>+18, Silah, Korku ve Tehlikeli Medya Koruması otomatik olarak devreye alındı.</b>\n"
+                    f"Bu grupta koruma kalkanı aktif. İyi sohbetler!", 
                     parse_mode="HTML"
                 )
             except Exception:
@@ -746,16 +817,16 @@ def make_button(text: str, callback_data: str, style: str = "primary", emoji: st
         if eid:
             kwargs["icon_custom_emoji_id"] = eid
     try:
-        # Eğer kütüphane sürümü desteklemiyorsa hata vermemesi için try-except
         return InlineKeyboardButton(**kwargs)
     except TypeError:
-        # Sürüm eskiyse style ve icon_custom_emoji_id'yi kaldırıp dene
         fallback_kwargs = {"text": f"{emoji} {text}" if emoji else text, "callback_data": callback_data}
         return InlineKeyboardButton(**fallback_kwargs)
 
 # ============ HESAP EKLEME (TEK HANDLER) ============
 async def handle_account_creation(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Hesap ekleme akışını tek bir fonksiyonda yönetir."""
+    global app_pyro, calls
+    
     state = context.user_data.get('add_account_state')
     if not state:
         return # Bu bir hesap ekleme mesajı değil
@@ -817,7 +888,6 @@ async def handle_account_creation(update: Update, context: ContextTypes.DEFAULT_
         context.user_data['add_account_state'] = None
         await update.message.reply_html(f"{EMOJI['check']} <b>Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.</b>")
         
-        global app_pyro, calls
         if HAS_VC:
             try:
                 if app_pyro is None or calls is None:
@@ -842,7 +912,6 @@ async def handle_account_creation(update: Update, context: ContextTypes.DEFAULT_
             context.user_data['add_account_state'] = None
             await update.message.reply_html(f"{EMOJI['check']} <b>Hesap başarıyla eklendi ve kaydedildi! Artık /oynat komutunu kullanabilirsiniz.</b>")
             
-            global app_pyro, calls
             if HAS_VC:
                 try:
                     if app_pyro is None or calls is None:
@@ -902,8 +971,6 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['camera_flash']} <code>/blockmedia</code> — Medya yasakla\n"
                 f"{EMOJI['block']} <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n"
                 f"{EMOJI['link']} <code>/blocklink</code>\n"
-                f"{EMOJI['shield']} <code>/nsfw</code>\n"
-                f"{EMOJI['shield']} <code>/snapshot</code> — Kimlik snapshot'ını yenile\n"
                 f"{EMOJI['bolt']} <code>/unmessageediting</code>")
     else:
         text = (f"{EMOJI['info']} <b>Commands</b>\n\n"
@@ -921,8 +988,6 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['camera_flash']} <code>/blockmedia</code> — Block media\n"
                 f"{EMOJI['block']} <code>/block</code> <code>/unblock</code> <code>/blocklist</code>\n"
                 f"{EMOJI['link']} <code>/blocklink</code>\n"
-                f"{EMOJI['shield']} <code>/nsfw</code>\n"
-                f"{EMOJI['shield']} <code>/snapshot</code> — Reset identity snapshot\n"
                 f"{EMOJI['bolt']} <code>/unmessageediting</code>")
     try: await msg.reply_html(text)
     except Exception: pass
@@ -935,7 +1000,7 @@ async def snapshot_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type == "private":
         await msg.reply_html(f"{EMOJI['warning']} <b>Sadece grup/kanalda çalışır.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await is_admin(chat, uid): # snapshot için admin yeterli, creator şart değil
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     db = load_db()
@@ -958,7 +1023,7 @@ async def lock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type in ("private", "channel"):
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if not context.args:
@@ -993,7 +1058,7 @@ async def unlock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type in ("private", "channel"):
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if not context.args:
@@ -1013,7 +1078,7 @@ async def unlock_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception as e: await msg.reply_html(f"{EMOJI['cross']} <b>Hata:</b> <i>{e}</i>")
     else: await msg.reply_html(f"{EMOJI['warning']} <b>Geçersiz hedef.</b>")
 
-# ============ FİLTRE ============
+# ============ FİLTRE (REGEX DESTEKLİ) ============
 async def filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
@@ -1021,17 +1086,23 @@ async def filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type == "private":
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if len(context.args) < 2:
-        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/filter (kelime) (cevap)</code>")
+        await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/filter (kelime) (cevap)</code>\n<i>Regex kullanabilirsiniz. Ör: <code>/filter ^/test.* test engellendi</code></i>")
         return
-    trigger = context.args[0].lower().strip()
+    trigger = context.args[0].strip()
     reply_text = " ".join(context.args[1:]).strip()
     if not trigger or not reply_text:
         await msg.reply_html(f"{EMOJI['warning']} <b>Kelime ve cevap boş olamaz.</b>")
         return
+    try:
+        re.compile(trigger) # Regex kontrolü
+    except re.error:
+        await msg.reply_html(f"{EMOJI['warning']} <b>Geçersiz Regex deseni! Lütfen kontrol edin.</b>")
+        return
+    
     db = load_db()
     filters_db = db.get("filters", {})
     chat_id = str(chat.id)
@@ -1039,7 +1110,7 @@ async def filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     filters_db[chat_id][trigger] = reply_text
     db["filters"] = filters_db
     save_db(db)
-    await msg.reply_html(f"{EMOJI['speech']} <b>Filtre eklendi:</b> <code>{trigger}</code>")
+    await msg.reply_html(f"{EMOJI['speech']} <b>Regex Filtre eklendi:</b> <code>{trigger}</code>")
 
 async def stop_filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
@@ -1048,13 +1119,13 @@ async def stop_filter_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     if chat.type == "private":
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     if not context.args:
         await msg.reply_html(f"{EMOJI['warning']} <b>Kullanım:</b> <code>/stop (kelime)</code>")
         return
-    trigger = " ".join(context.args).lower().strip()
+    trigger = " ".join(context.args).strip()
     db = load_db()
     filters_db = db.get("filters", {})
     chat_id = str(chat.id)
@@ -1076,7 +1147,7 @@ async def filters_list_command(update: Update, context: ContextTypes.DEFAULT_TYP
         await msg.reply_html(f"{EMOJI['clipboard']} <b>Henüz filtre yok.</b>")
         return
     lines = [f"🔸 <code>{k}</code> → <i>{v}</i>" for k, v in chat_filters.items()]
-    await msg.reply_html(f"{EMOJI['clipboard']} <b>Filtre Listesi</b>\n\n" + "\n".join(lines))
+    await msg.reply_html(f"{EMOJI['clipboard']} <b>Filtre Listesi (Regex Destekli)</b>\n\n" + "\n".join(lines))
 
 # ============ BAN / UNBAN / MUTE / UNMUTE ============
 async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1086,7 +1157,7 @@ async def ban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type == "private":
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     tid, rem = await resolve_target(msg, context.args, context)
@@ -1114,7 +1185,7 @@ async def unban_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type == "private":
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     tid, _ = await resolve_target(msg, context.args, context)
@@ -1132,7 +1203,7 @@ async def mute_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type in ("private", "channel"):
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     tid, rem = await resolve_target(msg, context.args, context)
@@ -1161,7 +1232,7 @@ async def unmute_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type in ("private", "channel"):
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     tid, _ = await resolve_target(msg, context.args, context)
@@ -1198,7 +1269,7 @@ async def clear_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if chat.type == "private":
         await msg.reply_html(f"{EMOJI['warning']} <b>Bu komut sadece gruplarda/kanallarda kullanılabilir.</b>")
         return
-    if not await is_admin(chat, uid):
+    if not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
 
@@ -1340,9 +1411,9 @@ async def nsfw_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db["nsfw_guard"] = not db.get("nsfw_guard", True)
     save_db(db)
     st = "Aktif" if db["nsfw_guard"] else "Devre Dışı"
-    await msg.reply_html(f"{EMOJI['shield']} <b>+18 ve Tehlikeli Medya Filtresi:</b> <i>{st}</i>")
+    await msg.reply_html(f"{EMOJI['shield']} <b>+18, Silah, Korku ve Tehlikeli Medya Filtresi:</b> <i>{st}</i>")
 
-# ============ REKLAM ============
+# ============ REKLAM (İSTİSNA: SADECE BOT SAHİBİ) ============
 async def reklam_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     chat = update.effective_chat
@@ -1403,6 +1474,7 @@ def yt_sync(query: str, audio_only: bool = False):
         return {"title": info.get("title", query), "url": info.get("url", ""), "webpage_url": info.get("webpage_url", ""), "filepath": fpath}
 
 async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    global app_pyro, calls
     msg = update.effective_message
     chat = update.effective_chat
     uid = uid_of(update)
@@ -1410,7 +1482,7 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not query:
         await msg.reply_html(f"{EMOJI['warning']} <b>Şarkı adı yazın.</b>")
         return
-    if chat.type != "private" and not await is_admin(chat, uid):
+    if chat.type != "private" and not await can_change_settings(chat, uid):
         await msg.reply_html(f"😏 <b>{denied_reply()}</b>")
         return
     wait = await msg.reply_html(f"{EMOJI['search']} <b>Aranıyor...</b>")
@@ -1433,7 +1505,6 @@ async def oynat_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await wait.edit_text(f"{EMOJI['warning']} <b>Canlı sohbet özelliği kullanılamıyor. Lütfen admin panelinden hesap ekleyin.</b>", parse_mode="HTML")
             return
 
-        global app_pyro, calls
         if app_pyro is None or calls is None:
             app_pyro = Client("antispam_vc_dynamic", api_id=API_ID, api_hash=API_HASH, session_string=session_string, in_memory=True)
             calls = PyTgCalls(app_pyro)
@@ -1496,27 +1567,45 @@ async def security_middleware(update: Update, context: ContextTypes.DEFAULT_TYPE
     admin_st = await is_admin(chat, user.id)
     txt = msg.text or msg.caption or ""
     media_uid = get_media_unique_id(msg)
+    
     if media_uid and media_uid in db.get("blocked_media", []):
         asyncio.create_task(msg.delete())
         return
+        
     if txt:
         chat_filters = db.get("filters", {}).get(str(chat.id), {})
         if chat_filters:
             low = txt.lower()
             for trigger, reply_text in chat_filters.items():
-                if re.search(r"(?<!\w)" + re.escape(trigger) + r"(?!\w)", low):
-                    try: await msg.reply_html(f"{EMOJI['speech']} <i>{reply_text}</i>")
-                    except Exception: pass
-                    break
+                try:
+                    if re.search(trigger, low, re.IGNORECASE): # REGEX ARAMA
+                        try: await msg.reply_html(f"{EMOJI['speech']} <i>{reply_text}</i>")
+                        except Exception: pass
+                        break
+                except re.error:
+                    pass
+                    
+    # İÇERİK ANALİZİ VE ANINDA SİLME
     if not admin_st and db.get("nsfw_guard", True):
-        if await is_protected_threat(msg):
-            asyncio.create_task(msg.delete())
+        threat_cat = await is_protected_threat(msg)
+        if threat_cat:
+            user_name = user.first_name
             try:
-                alert = await context.bot.send_message(chat.id, f"{EMOJI['block']} <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
-                await asyncio.sleep(3)
+                await msg.delete() # ANINDA SİL
+                # KİŞİYİ İSMİYLE VE KATEGORİYLE UYAR
+                alert = await context.bot.send_message(
+                    chat.id, 
+                    f"{EMOJI['block']} <b>Dikkat {user_name}!</b>\n\n"
+                    f"Gönderdiğin medya/mesaj <b>{threat_cat}</b> kategorisinde yasaklı içerik barındırıyor. "
+                    f"Lütfen kurallara uyunuz. (Bu mesaj 5 saniye içinde silinecek)", 
+                    parse_mode="HTML"
+                )
+                await asyncio.sleep(5)
                 await alert.delete()
-            except Exception: pass
+            except Exception: 
+                pass
             return
+            
     if db.get("block_link", False) and not admin_st:
         has_ent = any(e.type in ["url", "text_link"] for e in (msg.entities or msg.caption_entities or []))
         has_reg = bool(re.search(r"(https?://|www\.|t\.me/)", txt))
@@ -1547,18 +1636,26 @@ async def channel_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if chat_filters:
             low = txt.lower()
             for trigger, reply_text in chat_filters.items():
-                if re.search(r"(?<!\w)" + re.escape(trigger) + r"(?!\w)", low):
-                    try: await context.bot.send_message(chat.id, f"{EMOJI['speech']} <i>{reply_text}</i>", parse_mode="HTML")
-                    except Exception: pass
-                    break
+                try:
+                    if re.search(trigger, low, re.IGNORECASE):
+                        try: await context.bot.send_message(chat.id, f"{EMOJI['speech']} <i>{reply_text}</i>", parse_mode="HTML")
+                        except Exception: pass
+                        break
+                except re.error: pass
     if db.get("nsfw_guard", True):
-        if await is_protected_threat(post):
-            asyncio.create_task(post.delete())
+        threat_cat = await is_protected_threat(post)
+        if threat_cat:
             try:
-                alert = await context.bot.send_message(chat.id, f"{EMOJI['block']} <b>Report Protection: Yasaklı / Sakıncalı Medya Anında Engellendi!</b>", parse_mode="HTML")
-                await asyncio.sleep(3)
+                await post.delete()
+                alert = await context.bot.send_message(
+                    chat.id, 
+                    f"{EMOJI['block']} <b>Yasaklı İçerik ({threat_cat}) silindi. Lütfen kurallara uyunuz.</b>", 
+                    parse_mode="HTML"
+                )
+                await asyncio.sleep(5)
                 await alert.delete()
-            except Exception: pass
+            except Exception: 
+                pass
             return
     if db.get("block_link", False):
         has_ent = any(e.type in ["url", "text_link"] for e in (post.entities or post.caption_entities or []))
@@ -1584,8 +1681,20 @@ async def edited_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
             asyncio.create_task(target.delete())
             return
     if db.get("nsfw_guard", True):
-        if await is_protected_threat(target):
+        threat_cat = await is_protected_threat(target)
+        if threat_cat:
             asyncio.create_task(target.delete())
+
+# ============ OTOMATİK HATA DÜZELTİCİ ============
+async def auto_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
+    logger.error(msg="Exception while handling an update:", exc_info=context.error)
+    try:
+        if update and hasattr(update, 'effective_message') and update.effective_message:
+            await update.effective_message.reply_text("⚠️ Bir hata oluştu ama bot çalışmaya devam ediyor. Hata otomatik olarak yönetildi.")
+        elif update and hasattr(update, 'callback_query') and update.callback_query:
+            await update.callback_query.answer("⚠️ Bir hata oluştu, lütfen tekrar deneyin.", show_alert=True)
+    except Exception:
+        pass
 
 # ============ CALLBACK & MENU ============
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1616,7 +1725,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['camera_flash']} <code>/blockmedia</code> (DM'de yanıtla)\n"
                 f"{EMOJI['block']} <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n"
                 f"{EMOJI['link']} <code>/blocklink</code> | {EMOJI['shield']} <code>/nsfw</code>\n"
-                f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
+                f"{EMOJI['bolt']} <code>/unmessageediting</code>\n"
                 f"{EMOJI['megaphone']} <code>/reklam</code>") if lang == "tr" else (f"{EMOJI['info']} <b>Moderation Commands</b>\n\n"
                 f"{EMOJI['lock']} <code>/lock text</code> | {EMOJI['key']} <code>/unlock text</code>\n"
                 f"{EMOJI['speech']} <code>/filter (word) (reply)</code>\n"
@@ -1629,7 +1738,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"{EMOJI['camera_flash']} <code>/blockmedia</code> (reply in DM)\n"
                 f"{EMOJI['block']} <code>/block</code> | <code>/unblock</code> | <code>/blocklist</code>\n"
                 f"{EMOJI['link']} <code>/blocklink</code> | {EMOJI['shield']} <code>/nsfw</code>\n"
-                f"{EMOJI['shield']} <code>/snapshot</code> | {EMOJI['bolt']} <code>/unmessageediting</code>\n"
+                f"{EMOJI['bolt']} <code>/unmessageediting</code>\n"
                 f"{EMOJI['megaphone']} <code>/reklam</code>")
         kb = InlineKeyboardMarkup([
             [make_button("Ana Menü", "home", style="danger", emoji="🏠")]
@@ -1644,7 +1753,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text = (f"{EMOJI['shield']} <b>REPORT PROTECTION Paneli</b>\n\n"
                 f"🛑 <b>Savunma Kalkanı:</b> <i>Aktif</i>\n"
                 f"⚡ <b>Anti-Flood:</b> <i>Aktif (5sn / 5 Msg)</i>\n"
-                f"{EMOJI['shield']} <b>+18 ve Tehlikeli Medya:</b> <i>{n_st}</i>\n"
+                f"{EMOJI['shield']} <b>+18, Silah ve Tehlikeli Medya:</b> <i>{n_st}</i>\n"
                 f"{EMOJI['link']} <b>Link Engeli:</b> <i>{l_st}</i>\n"
                 f"📝 <b>Düzenleme Engelleyici (Tüm Üyeler):</b> <i>{e_st}</i>\n"
                 f"{EMOJI['shield']} <b>Kimlik Koruması:</b> <i>{len(db.get('identity_guard', {}))} chat</i>\n"
@@ -1672,7 +1781,6 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = query.from_user
         text = f"{EMOJI['crown']} <b>REPORT PROTECTION Aktif</b>\n\n<i>Hoş geldin {user.first_name}! Grup ve kanal savunma kalkanı devreye alındı.</i>" if lang == "tr" else f"{EMOJI['crown']} <b>REPORT PROTECTION Active</b>\n\n<i>Welcome {user.first_name}! Group and channel defense shield enabled.</i>"
         
-        # b1, b2, b3 hatası giderildi
         b1_text = "Komut Menüsü" if lang == "tr" else "Command Menu"
         b2_text = "Koruma Durumu" if lang == "tr" else "Protection Status"
         b3_text = "Sistem Belleği" if lang == "tr" else "System Memory"
@@ -1722,11 +1830,11 @@ async def post_init_setup(app):
         logger.warning(f"Bootstrap identity snapshot hatası: {e}")
 
 def main():
+    global app_pyro, calls
     if not BOT_TOKEN:
         print("HATA: BOT_TOKEN boş.")
         sys.exit(1)
 
-    global app_pyro, calls
     if HAS_VC and SESSION_STRING:
         try:
             app_pyro = Client("antispam_vc", api_id=API_ID, api_hash=API_HASH, session_string=SESSION_STRING, in_memory=True)
@@ -1738,6 +1846,9 @@ def main():
     else: print("[VC] SESSION_STRING eksik. Admin panelinden hesap eklenmesi bekleniyor...", flush=True)
 
     app = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init_setup).build()
+    
+    # OTOMATİK HATA DÜZELTİCİYİ EKLE
+    app.add_error_handler(auto_error_handler)
     
     cmd_filter = filters.UpdateType.MESSAGE | filters.UpdateType.CHANNEL_POST
     commands = {
@@ -1754,7 +1865,6 @@ def main():
     app.add_handler(ChatMemberHandler(chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(CallbackQueryHandler(callback_handler))
     
-    # Hesap Ekleme Handler'ı (Tek ve Birleşik)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & is_adding_account, handle_account_creation))
     
     app.add_handler(MessageHandler(filters.UpdateType.EDITED_MESSAGE | filters.UpdateType.EDITED_CHANNEL_POST, edited_guard))
