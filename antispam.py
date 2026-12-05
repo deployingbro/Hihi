@@ -40,6 +40,7 @@ from telegram.ext import (
     ContextTypes,
     filters
 )
+from telegram.ext.filters import BaseFilter
 
 try:
     from pyrogram import Client
@@ -928,9 +929,16 @@ async def handle_account_creation(update: Update, context: ContextTypes.DEFAULT_
             await client.disconnect()
             context.user_data['add_account_state'] = None
 
-def is_adding_account(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    """Sadece hesap ekleme modundaysa True döner."""
-    return context.user_data.get('add_account_state') is not None
+# ============ YENİ EKLENEN FİLTRE SINIFI ============
+class AddingAccountFilter(BaseFilter):
+    """Veritabanı yerine context.user_data üzerinden hesap ekleme modunu kontrol eder."""
+    async def filter(self, message: Message, context: ContextTypes.DEFAULT_TYPE) -> bool:
+        if not context or not context.user_data:
+            return False
+        return context.user_data.get('add_account_state') is not None
+
+is_adding_account = AddingAccountFilter()
+# ======================================================
 
 # ============ BAŞLANGIÇ ============
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
