@@ -43,13 +43,20 @@ from telegram.ext import (
 from telegram.ext.filters import BaseFilter
 
 # ==================== KRİTİK YAMA (SÜRÜM UYUMSUZLUĞU İÇİN) ====================
-# Pyrogram ve PyTgCalls arasındaki GroupcallForbidden hatasını çözer.
+# Pyrogram ve PyTgCalls arasındaki GroupcallForbidden/CreateConferenceCall hatasını çözer.
 import pyrogram.errors
 import pyrogram.raw.types
+import pyrogram.raw.functions.phone
+
 if not hasattr(pyrogram.errors, "GroupcallForbidden"):
     pyrogram.errors.GroupcallForbidden = type("GroupcallForbidden", (Exception,), {})
 if not hasattr(pyrogram.errors, "GroupcallInvalid"):
     pyrogram.errors.GroupcallInvalid = type("GroupcallInvalid", (Exception,), {})
+# CreateConferenceCall yaması (arama başlatırken patlamasın diye)
+if not hasattr(pyrogram.raw.functions.phone, "CreateConferenceCall"):
+    class CreateConferenceCall:
+        def __init__(self, *args, **kwargs): pass
+    pyrogram.raw.functions.phone.CreateConferenceCall = CreateConferenceCall
 
 VC_ERROR_MSG = ""
 try:
